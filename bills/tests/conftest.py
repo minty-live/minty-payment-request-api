@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 import jwt as pyjwt
 import pytest
@@ -222,8 +223,8 @@ def ai_policy(db, test_entity):
     model, no backup, no extra caps, an AI trial large enough for a test's many reads (the grant
     rules themselves are minty-petty-cash-api's tests), and the invoice reader on with the columns'
     own limits (owner, 2026-11-20: the switch is the row's). A test changes it as an operator would.
-    The company started its Payment Request trial yesterday, so its AI trial runs (the user,
-    2026-11-27: the AI trial starts with the company's first module trial)."""
+    The company started its Payment Request trial yesterday, so the trial's HKD allowance runs
+    (the user, 2026-12-02: it comes with the module trial; HKD 1.00 here, about twenty reads)."""
     from datetime import timedelta
 
     from django.utils import timezone
@@ -235,5 +236,5 @@ def ai_policy(db, test_entity):
         trial_end=started + timedelta(days=30), app_access_until=started + timedelta(days=30))
     EntityModuleSubscription.objects.filter(id=row.id).update(created_at=started)
     return AiPolicy.objects.create(id=1, primary_model="gemini-3.8-flash", backup_model=None,
-                                   default_grant={"tokens": 1000000}, limit_rules=[], invoice_reader_on=True,
+                                   cycle_hkd=Decimal("1.00"), limit_rules=[], invoice_reader_on=True,
                                    model_prices=MODEL_PRICES)

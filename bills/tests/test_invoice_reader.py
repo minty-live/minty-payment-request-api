@@ -8,6 +8,7 @@ No network: the model client is a stand-in - a test that reached Google would te
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -319,7 +320,7 @@ def test_the_form_learns_whether_the_reader_is_on(api_client, auth_headers, test
     sends no count."""
     if switch is None:
         AiPolicy.objects.filter(id=1).delete()
-        AiPolicy.objects.create(id=1, primary_model="gemini-3.8-flash", default_grant={"tokens": 1000000},
+        AiPolicy.objects.create(id=1, primary_model="gemini-3.8-flash", cycle_hkd=Decimal("1.00"),
                                 limit_rules=[], receipt_reader_on=True, model_prices=MODEL_PRICES)
     else:
         _policy(invoice_reader_on=switch)
@@ -330,7 +331,9 @@ def test_the_form_learns_whether_the_reader_is_on(api_client, auth_headers, test
     if enabled:
         # first_read_at: the signed-in person has never read (sizes the reading cat, 2026-11-26)
         expected = {"enabled": True, "reads_used": None, "reads_limit": None, "reads_left": None,
-                    "percent_left": 100, "blocked": False, "resumes_at": None, "first_read_at": None}
+                    "percent_left": 100, "hkd_left": "1.00", "blocked": False, "resumes_at": None,
+                    "rate_limited": False,
+                    "first_read_at": None}
     assert resp.status_code == 200 and resp.json() == expected
 
 
@@ -587,23 +590,24 @@ def test_the_instruction_is_the_owners_simple_prompt_with_the_due_date_and_no_bi
 
 
 @pytest.mark.usefixtures("test_user_entity", "lists")
-def test_the_first_read_gives_the_ai_trial_and_a_used_up_trial_stops_reading(api_client, auth_headers,
-                                                                              test_entity, model):
-    _policy(default_grant={"tokens": 5000})
+def test_the_first_read_gives_the_trial_s_hkd_and_a_used_up_one_stops_reading(api_client, auth_headers,
+                                                                                test_entity, model):
+    _policy(cycle_hkd=Decimal("0.05"))  # the user, 2026-12-02: HKD 20 live
 
-    first = _extract(api_client, auth_headers).json()  # 5,700 tokens: the crossing read finishes
+    first = _extract(api_client, auth_headers).json()  # HKD 0.050015: the crossing read finishes
     refused = _extract(api_client, auth_headers).json()
 
     assert first["reason"] is None and first["reader"]["blocked"] and first["reader"]["percent_left"] == 0
     assert (refused["suggestions"], refused["reason"]) == (None, "limit_reached")
     assert len(model.requests) == 1
     [grant] = AiGrant.objects.filter(entity_id=test_entity.id)
-    assert (grant.source, grant.tokens_total) == ("trial", 5000)
+    assert (grant.source, grant.hkd_total, grant.tokens_total) == ("cycle", Decimal("0.05"), None)
+    assert AiRead.objects.get(entity_id=test_entity.id).cost_hkd == Decimal("0.050015")
 
 
 @pytest.mark.usefixtures("test_user_entity", "lists")
 def test_petty_cash_reads_use_the_same_grants(api_client, auth_headers, test_entity, model):
-    _policy(default_grant=None)
+    _policy(cycle_hkd=None)
     grant = ai_allowance.give_grant(test_entity.id, ai_allowance.GrantSpec(tokens=10000))
     AiRead.objects.create(entity_id=test_entity.id, grant_id=grant, module="petty_cash", status="ok",
                           tokens_in=10000)
@@ -622,7 +626,8 @@ def test_a_read_is_recorded_as_payment_request_s_with_the_model_that_answered(ap
 
     body = _extract(api_client, auth_headers).json()
 
-    assert body["reason"] is None and body["reader"]["percent_left"] == 99
+    # both attempts' cost: USD 0.00325 + 0.006375, x 7.8455 = HKD 0.075513 of 1.00
+    assert body["reason"] is None and body["reader"]["percent_left"] == 93
     [row] = AiRead.objects.filter(entity_id=test_entity.id)
     assert (row.module, row.status, row.model_answered) == ("payment_request", "ok", "gemini-3.8-flash")
     assert row.attempts == "gemini-3.5-flash-lite:invalid_reply>gemini-3.8-flash:ok"
@@ -635,3 +640,16 @@ def test_no_policy_turns_reading_off(api_client, auth_headers, model):
 
     assert api_client.get(STATUS_URL, **auth_headers).json() == {"enabled": False}
     assert _extract(api_client, auth_headers).json()["reason"] == "not_configured"
+
+
+@pytest.mark.usefixtures("test_user_entity", "lists")
+def test_a_person_s_eleventh_read_in_a_minute_is_rate_limited(api_client, auth_headers, test_entity, test_user,
+                                                              model):
+    """The user, 2026-12-02: 10 reads a minute per person - Petty Cash receipts count as well."""
+    for module in ["petty_cash"] * 6 + ["payment_request"] * 4:
+        AiRead.objects.create(entity_id=test_entity.id, user_id=test_user.id, module=module, status="ok")
+
+    body = _extract(api_client, auth_headers).json()
+
+    assert (body["suggestions"], body["reason"]) == (None, "rate_limited")
+    assert body["reader"]["rate_limited"] is True and model.requests == []

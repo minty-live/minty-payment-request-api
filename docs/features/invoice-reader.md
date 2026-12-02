@@ -174,20 +174,25 @@ AI reading is a preview. **Each company reads against its own grants**, Petty Ca
 Request together, and the models are settings - all in minty-db (v0.13), changed with an UPDATE or
 minty-petty-cash-api's `python manage.py ai_policy`, never a release:
 
-- `ai_grant`: an allowance given to one company - `tokens_total` and/or `reads_total`, an optional
-  `expires_at`, `source` (`trial` | `cycle` | `manual`, and `default` for the one-time grant before
-  2026-11-27), who gave it and why. A top-up is another grant. A used-up or expired grant is spent
-  and stays as the record.
-- **AI is its own product on the subscription (the user, 2026-11-27; minty-db v0.22, minty-shared
-  v0.28):** `ai_policy.default_grant` is the company's 30-day AI trial (`source='trial'`, once
-  ever), starting with its first module subscription; `ai_policy.cycle_tokens` is one grant per
-  billing period after it (`source='cycle'`, from the payer's anchor, expiring at the period's end,
-  no rollover, the first prorated exactly like billing), only while a paid module's access stands.
-  Live: 280,000 tokens each. A used-up company's `resumes_at` is the next period's start (or the
-  trial's end) when a grant will come by itself. The full rules are minty-petty-cash-api's
-  `docs/features/expense-ai.md`; grants by hand (`manage.py ai_policy --grant ...` there, or
-  minty-web's Select Company in its **AI allowances** mode - minty-accounts-api's
-  `docs/features/ai-allowances.md`) are top-ups.
+- `ai_grant`: an allowance given to one company - `hkd_total`, or `tokens_total` and/or
+  `reads_total`; an optional `expires_at`; `source` (`cycle` | `credit` | `manual`, and - still
+  charged, never given again - `trial` and `default`), who gave it and why. A used-up or expired
+  grant is spent and stays as the record.
+- **The allowance is in HKD and comes with the subscription, never billed (the user, 2026-12-02;
+  minty-db v0.23, minty-shared v0.31):** `ai_policy.cycle_hkd` (live HKD 20) is one `cycle` grant
+  for the company's module trial, then one per billing period while it pays (from the payer's
+  anchor, expiring at the period's end, no rollover, prorated like billing in whole cents), only
+  while its access stands. No AI trial any more. A read is charged its cost in HKD
+  (`ai_read.cost_hkd` = `estimated_cost` x `ai_policy.hkd_per_usd`; `finish(read_id, result,
+  policy)`). A used-up company's `resumes_at` is the next period's start (or an activated trial's
+  end) when a grant will come by itself. The full rules are minty-petty-cash-api's
+  `docs/features/expense-ai.md`; HKD credits and grants by hand (`manage.py ai_policy --grant ...`
+  there, or minty-web's Select Company in its **AI allowances** mode - minty-accounts-api's
+  `docs/features/ai-allowances.md`).
+- **One person's speed limit (the user, 2026-12-02):** at most `ai_policy.user_reads_per_minute`
+  (10) answered or in-flight reads a minute per person, invoices and receipts together, every
+  company; the next answers `reason: "rate_limited"` (the form's "Minty is busy" words, Try again).
+  Rules: minty-petty-cash-api's `docs/features/expense-ai.md`.
 - `ai_policy` (one row) also holds `primary_model`, `backup_model` and `limit_rules`, optional extra
   caps over every company (`{"reads": n, "tokens": n, "period_days": n}`, all applying; live: none).
 - `ai_read`: one row per read asked for - `pending`, then `ok` or `failed` - charged to one grant
