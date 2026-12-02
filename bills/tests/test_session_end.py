@@ -71,6 +71,17 @@ def test_accounts_api_unreachable_refuses_a_sign_in_not_confirmed_lately_with_a_
     assert resp.json() == {"detail": "Minty can't check your sign-in just now. Try again in a minute."}
 
 
+def test_someone_who_owes_the_terms_is_refused_with_a_403_until_they_accept(client, member, hub_sessions):
+    # The T&C rework (2026-12-02, fail closed): accounts-api's touch says the Terms are owed.
+    user, entity = member
+    hub_sessions.owe_terms("s1")
+    resp = _get(client, _token(user.id, entity.id, sid="s1"), entity.id)
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": "Accept Minty's terms to continue.", "code": "terms_acceptance_required"}
+    hub_sessions.accept_terms("s1")
+    assert _get(client, _token(user.id, entity.id, sid="s1"), entity.id).status_code == 200
+
+
 def test_an_expired_token_whose_sign_in_has_ended_says_so(client, member, hub_sessions):
     # The usual case after 60 idle minutes: the token ran out AND the sign-in ended.
     user, entity = member

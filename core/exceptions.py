@@ -88,6 +88,12 @@ def register_exception_handlers(api):
         # and it was not confirmed in the last 5 minutes - the request is refused, nobody is signed out
         return api.create_response(request, {"detail": str(exc)}, status=503)
 
+    @api.exception_handler(tokens.TermsOwedError)
+    def on_terms_owed(request, exc):
+        # minty-shared v0.30 (the T&C rework, 2026-12-02, fail closed): the person still owes
+        # Minty's Terms, or accounts-api did not say they don't - the app shows the acceptance panel
+        return api.create_response(request, {"detail": tokens.TERMS_OWED, "code": tokens.TERMS_ACCEPTANCE_REQUIRED}, status=403)
+
     @api.exception_handler(SchemaValidationError)
     def on_schema_validation(request, exc):
         # The structured errors stay in the log; the body carries the sentence.
