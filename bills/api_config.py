@@ -38,7 +38,6 @@ from core.exceptions import PermissionDeniedError
 from core.permissions import (
     check_edit_bill_settings,
     check_not_system_superuser,
-    check_publish_xero,
     is_bill_role,
     is_elevated,
 )
