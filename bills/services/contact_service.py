@@ -323,7 +323,7 @@ def _kept_in_minty(entity: Entity, name: str) -> dict:
     return _db_to_bill_contact(row)
 
 
-def _xero_refusal(resp) -> str:
+def _xero_refusal(resp, fallback: str = "Xero rejected the new contact. Check the name and try again.") -> str:
     """Xero's own reason for a refused contact, as a sentence for the person."""
     try:
         err_json = resp.json()
@@ -339,7 +339,7 @@ def _xero_refusal(resp) -> str:
                     return m.strip()
     except (ValueError, TypeError, KeyError, AttributeError):
         pass
-    return "Xero rejected the new contact. Check the name and try again."
+    return fallback
 
 
 def _search_xero(xero_org_id: str, access_token: str, name: str, held: set) -> dict | None:
@@ -452,14 +452,46 @@ def xero_contact_for(entity: Entity, access_token: str, name: str) -> tuple[str,
     return contact_id, (xc.get("Name") or name).strip()[:150]
 
 
-# ---- a contact archived in Xero (owner's decisions doc C4, 2026-11-19) ------------------------------
+# ---- an archived contact met at publish (the owner, 2026-12-02; replaces C4's question) ----------
 
 #: accounts-api's relink - its own scope (``xero/views.internal_contact_relink``).
 RELINK_SCOPE = "xero-contact-relink"
 RELINK_TIMEOUT = (5, 30)
 RELINK_UNREACHABLE = "I couldn't reach the contacts just now. Mind trying again in a moment?"
-#: Minty never restores anything in the customer's Xero: the person restores it there, or maps now.
-ARCHIVED_IN_XERO = "{name} is archived in Xero. Restore it in Xero, or map it to another contact now."
+XERO_NO_ANSWER = "Xero didn't answer just now. Mind trying again in a moment?"
+NAME_TAKEN = "{name} is archived and another contact has its name. Merge them in Settings, then publish."
+XERO_KEPT_ARCHIVED = "{name} is archived in Xero, and Xero didn't restore it: {reason}"
+
+
+class XeroUnreachable(BillValidationError):
+    """Xero didn't answer - the publish answers 503."""
+
+
+class ContactRestoreRefused(BillValidationError):
+    """The archived contact can't be restored (a name clash, or Xero refusing) - the publish answers 409
+    and nothing is sent."""
+
+
+def set_contact_status(xero_org_id: str, access_token: str, guid: str, status: str) -> None:
+    """Xero contact ``guid`` set ``ACTIVE`` or ``ARCHIVED`` (``POST /Contacts/{id}`` with
+    ``ContactStatus``) - the one write Minty makes to a contact's status (the owner, 2026-12-02:
+    publish restores an archived contact). Raises ``XeroUnreachable`` when Xero doesn't answer and
+    ``BillValidationError`` with Xero's reason when it refuses."""
+    try:
+        resp = requests.post(
+            f"{_xero_api_base()}/Contacts/{guid}",
+            headers={"Authorization": f"Bearer {access_token}", "Xero-Tenant-Id": xero_org_id,
+                     "Accept": "application/json", "Content-Type": "application/json"},
+            json={"Contacts": [{"ContactID": guid, "ContactStatus": status}]},
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        logger.warning("Xero contact status %s for %s failed: %s", status, guid, exc)
+        raise XeroUnreachable(XERO_NO_ANSWER) from exc
+    if resp.status_code != 200:
+        logger.warning("Xero contact status %s for %s returned %s: %s", status, guid, resp.status_code,
+                       (resp.text or "")[:500])
+        raise BillValidationError(_xero_refusal(resp, "Xero didn't take the change. Try again."))
 
 
 def xero_contact_status(xero_org_id: str, access_token: str, guid: str) -> dict | None:
@@ -473,12 +505,12 @@ def xero_contact_status(xero_org_id: str, access_token: str, guid: str) -> dict 
         )
     except requests.RequestException as exc:
         logger.warning("Xero contact check failed: %s", exc)
-        raise BillValidationError("Xero didn't answer just now. Mind trying again in a moment?") from exc
+        raise XeroUnreachable(XERO_NO_ANSWER) from exc
     if resp.status_code == 404:
         return None
     if resp.status_code != 200:
         logger.warning("Xero contact check returned %s for %s", resp.status_code, guid)
-        raise BillValidationError("Xero didn't answer just now. Mind trying again in a moment?")
+        raise XeroUnreachable(XERO_NO_ANSWER)
     try:
         contacts = (resp.json() or {}).get("Contacts") or []
     except ValueError:
@@ -514,29 +546,53 @@ def relink(entity_id: str, contact_id, guid: str, reason: str, user_id=None) -> 
     return body
 
 
-def archived_bill_contact(entity: Entity, bill, access_token: str) -> dict | None:
-    """The bill's supplier when Xero has archived it (C4), asked of Xero before the publish: one Xero
-    merged into another follows it (relinked through accounts-api, no prompt) and None comes back;
-    one archived with no merge comes back ``{id, name}`` for the person to restore in Xero or map now.
-    Raises ``BillValidationError`` when Xero or accounts-api can't be asked."""
+def restore_bill_contact(entity: Entity, bill, access_token: str | None) -> list[dict]:
+    """The bill's supplier made usable before the publish (the owner, 2026-12-02): archived in Minty,
+    it is active again; archived in Xero, it is set ACTIVE there (one Xero merged into another follows
+    it through accounts-api's relink, as before). Returns the restored ``[{id, name}]``. Raises
+    ``ContactRestoreRefused`` (another active supplier has its name, or Xero refuses) and
+    ``XeroUnreachable``; nothing changes in Minty before Xero has said yes."""
     row = XeroContactSync.objects.filter(id=bill.contact_id).first() if bill.contact_id else None
-    if row is None or not row.xero_contact_id:
-        return None  # not in Xero yet: found or made at publish (C1)
-    found = xero_contact_status(str(entity.xero_org_id), access_token, row.xero_contact_id)
-    if found is None or str(found.get("ContactStatus") or "ACTIVE").upper() != "ARCHIVED":
-        return None
-    target = found.get("MergedToContactID")
-    if target:
-        relink(str(entity.id), row.id, target, "merged_in_xero")
-        logger.info("publish: supplier %s followed Xero's merge into %s", row.id, target)
-        return None
-    return {"id": str(row.id), "name": row.name}
+    if row is None or row.merged_into_id:
+        return []
+    archived_here = row.record_status == "archived"
+    if archived_here and any(
+        names.same_name(other.name, row.name)
+        for other in XeroContactSync.objects.filter(entity_id=entity.id, record_status="active")
+        .filter(xero_org_scope(entity.xero_org_id))
+        .exclude(id=row.id)
+    ):
+        raise ContactRestoreRefused(NAME_TAKEN.format(name=row.name))
+    restored_there = False
+    if row.xero_contact_id and access_token:
+        org = str(entity.xero_org_id)
+        found = xero_contact_status(org, access_token, row.xero_contact_id)
+        if found is not None and str(found.get("ContactStatus") or "ACTIVE").upper() == "ARCHIVED":
+            target = found.get("MergedToContactID")
+            if target:
+                relink(str(entity.id), row.id, target, "merged_in_xero")
+                logger.info("publish: supplier %s followed Xero's merge into %s", row.id, target)
+                return []
+            try:
+                set_contact_status(org, access_token, row.xero_contact_id, "ACTIVE")
+            except XeroUnreachable:
+                raise
+            except BillValidationError as refused:
+                raise ContactRestoreRefused(XERO_KEPT_ARCHIVED.format(name=row.name, reason=refused)) from None
+            XeroContact.objects.filter(entity_id=entity.id, xero_org_id=org, xero_guid=row.xero_contact_id).update(
+                status="ACTIVE")
+            restored_there = True
+            logger.info("publish: supplier %s restored in Xero (%s) for bill %s", row.id, row.xero_contact_id, bill.id)
+    if archived_here:
+        XeroContactSync.objects.filter(id=row.id).update(record_status="active")
+        logger.info("publish: supplier %s restored in Minty for bill %s", row.id, bill.id)
+    return [{"id": str(row.id), "name": row.name}] if archived_here or restored_there else []
 
 
 def _brought_back(entity: Entity, name: str, offline: bool, token_for) -> XeroContactSync | None:
-    """The supplier the company deleted with this name, brought back (onboarding-api's chart rule,
+    """The supplier the company archived with this name, brought back (onboarding-api's chart rule,
     owner 2026-11-12): its archived row active again, or Xero's archived contact of the name linked
-    again as it stands - never restored in Xero (C4)."""
+    again as it stands - the publish restores it in Xero (the owner, 2026-12-02)."""
     gone = sorted(
         (
             row
@@ -549,8 +605,8 @@ def _brought_back(entity: Entity, name: str, offline: bool, token_for) -> XeroCo
     )
     if gone:
         row = gone[0]
-        # Minty never restores anything in the customer's Xero (owner's decisions doc C4,
-        # 2026-11-19): the row comes back here; if Xero still has it archived, publish asks
+        # the row comes back here; if Xero still has it archived, the publish restores it there
+        # (the owner, 2026-12-02)
         XeroContactSync.objects.filter(id=row.id).update(record_status="active")
         row.record_status = "active"
         logger.info("Supplier %s brought back for company %s", row.id, entity.id)
@@ -574,7 +630,7 @@ def _brought_back(entity: Entity, name: str, offline: bool, token_for) -> XeroCo
     )
     if copy is None:
         return None
-    # linked as it stands, not restored (C4): publish asks about an archived one
+    # linked as it stands; the publish restores an archived one in Xero (the owner, 2026-12-02)
     row = XeroContactSync.objects.create(
         entity_id=entity.id,
         name=copy.name[:150],

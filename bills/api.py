@@ -24,7 +24,7 @@ from bills.schemas import (
     DuplicateBillsOut,
     ErrorOut,
     MessageOut,
-    PublishRefusedOut,
+    PublishedBillOut,
     ReturnBillIn,
     SuggestedReferenceOut,
 )
@@ -485,7 +485,7 @@ def return_bill(request, bill_id: str, payload: ReturnBillIn):
 
 @bills_router.post(
     "/{bill_id}/publish/",
-    response={200: BillOut, 404: ErrorOut, 409: PublishRefusedOut, 422: ErrorOut},
+    response={200: PublishedBillOut, 404: ErrorOut, 409: ErrorOut, 422: ErrorOut, 503: ErrorOut},
     summary="Publish a bill to Xero",
 )
 def publish_bill_endpoint(request, bill_id: str):
@@ -503,14 +503,17 @@ def publish_bill_endpoint(request, bill_id: str):
         request.entity_id,
         str(request.auth_user.id),
     )
-    # A supplier Xero archived (owner's decisions doc C4, 2026-11-19): one Xero merged follows it;
-    # one archived with no merge is asked about - restored in Xero, or mapped now. Nothing is sent.
-    if access_token:
-        from bills.services.contact_service import ARCHIVED_IN_XERO, archived_bill_contact
+    # An archived supplier is restored and the publish goes on (the owner, 2026-12-02 - replaces the
+    # decisions doc's C4 question): archived in Minty, active again; archived in Xero, ACTIVE there;
+    # merged in Xero, it follows the kept one. A name clash or Xero refusing: 409, nothing sent.
+    from bills.services.contact_service import ContactRestoreRefused, XeroUnreachable, restore_bill_contact
 
-        archived = archived_bill_contact(Entity.objects.get(id=request.entity_id), bill, access_token)
-        if archived:
-            return 409, {"detail": ARCHIVED_IN_XERO.format(name=archived["name"]), "archived_contacts": [archived]}
+    try:
+        restored = restore_bill_contact(Entity.objects.get(id=request.entity_id), bill, access_token)
+    except ContactRestoreRefused as refused:
+        return 409, {"detail": str(refused)}
+    except XeroUnreachable as unreachable:
+        return 503, {"detail": str(unreachable)}
     result = publish_bill_to_xero(
         bill_id=bill_id,
         entity_id=request.entity_id,
@@ -530,7 +533,7 @@ def publish_bill_endpoint(request, bill_id: str):
                 or "Xero did not confirm this publish. Please try again."
             )
 
-    return _bill_to_out(result["bill"])
+    return {**_bill_to_out(result["bill"]), "restored_contacts": restored}
 
 
 # ═══════════════════════════════════════════════════════════════════════════

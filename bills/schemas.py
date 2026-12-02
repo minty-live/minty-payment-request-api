@@ -39,30 +39,9 @@ class DuplicateBillsOut(Schema):
     duplicates: list[DuplicateBillOut] = []
 
 
-class ArchivedContactOut(Schema):
+class RestoredContactOut(Schema):
     id: str
     name: str
-
-
-class PublishRefusedOut(Schema):
-    """A publish refused because the supplier is archived in Xero (owner's decisions doc C4)."""
-
-    detail: str
-    archived_contacts: list[ArchivedContactOut] = []
-
-
-class XeroContactOut(Schema):
-    xero_contact_id: str
-    name: str
-
-
-class XeroContactLinkIn(Schema):
-    xero_contact_id: str
-
-
-class XeroContactLinkOut(Schema):
-    message: str
-    contact_id: str
 
 
 class SuggestedReferenceOut(Schema):
@@ -226,6 +205,12 @@ class BillOut(Schema):
     updated_at: datetime
     attachments: list[BillAttachmentOut] = []
     line_items: list[LineItemOut] = []
+
+
+class PublishedBillOut(BillOut):
+    """A published bill, with the supplier the publish restored first, if any (the owner, 2026-12-02)."""
+
+    restored_contacts: list[RestoredContactOut] = []
 
 
 class BillListOut(Schema):

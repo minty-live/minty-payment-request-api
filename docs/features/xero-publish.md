@@ -75,21 +75,28 @@ in Xero and caches it.
 `test_xero_token_service.py`, `test_contact_*.py`; for real, against a Demo Company,
 `minty-payment-request-web/e2e/04_xero_publish.spec.ts` with `E2E_XERO=1`.
 
-## A supplier archived in Xero; an account gone from Xero (the owner's decisions doc C4, A3, 2026-11-19)
+## An archived supplier is restored at publish; an account gone from Xero (the owner, 2026-12-02; A3, 2026-11-19)
 
-- Before the publish (`bills/api.py`, `contact_service.archived_bill_contact`), the bill's supplier when
-  linked to Xero is asked of Xero: merged in Xero -> relinked through accounts-api (no prompt); archived with
-  no merge -> 409 `{detail: "<Name> is archived in Xero. Restore it in Xero, or map it to another contact
-  now.", archived_contacts: [{id, name}]}` (`PublishRefusedOut`), nothing sent. Minty never restores a
-  contact in Xero ("+ Add" brings a deleted one back in Minty only).
-- "Map it now": `GET /api/v1/entity-bill-contacts/xero/` and
-  `POST /api/v1/entity-bill-contacts/{id}/xero-link/ {xero_contact_id}` (`check_publish_xero`). A Xero
-  contact another supplier already has is refused with accounts-api's sentence (422 `detail`; matching
-  never merges - the person merges the two in Settings first, the user 2026-11-25).
+- Before the publish (`bills/api.py`, `contact_service.restore_bill_contact`) the bill's supplier is made
+  usable, replacing the decisions doc's C4 question (the owner, 2026-12-02 - Minty contacts work like
+  Xero's: archived, never deleted, and publish never blocked by an archive):
+  - archived in Minty (`record_status`) -> active again;
+  - linked to Xero, asked of Xero (`GET /Contacts/{id}`): merged in Xero -> relinked through accounts-api
+    (no prompt, as before); archived with no merge -> `set_contact_status` sets it `ACTIVE` in Xero
+    (`POST /Contacts/{id}` with `ContactStatus`), and the stored copy (`xero_contact`) reads ACTIVE;
+  - the answer is the bill plus `restored_contacts: [{id, name}]` (`PublishedBillOut`); the web says
+    "Restored <name> to publish.".
+  - Refused, nothing sent and nothing changed in Minty: another active supplier has the archived one's
+    name -> 409 "<Name> is archived and another contact has its name. Merge them in Settings, then
+    publish."; Xero refuses the restore -> 409 "<Name> is archived in Xero, and Xero didn't restore it:
+    <Xero's reason>"; Xero doesn't answer -> 503.
+- The C4 map-now endpoints (`GET /entity-bill-contacts/xero/`, `POST /entity-bill-contacts/{id}/xero-link/`)
+  and the 409 `archived_contacts` are gone (2026-12-02).
 - A3: `books.stale_matches` uses the doc's sentence, and a line saved by code alone after its account left
   Xero (no `account_id`) is held too.
 - One contact list (C3): the picker's live Xero list leaves out a contact Minty deleted or merged away
-  (`get_entity_bill_contacts`); Minty-made suppliers are appended as before.
+  (`get_entity_bill_contacts`); Minty-made suppliers are appended as before. A bill already on an
+  archived supplier keeps it, and its publish restores it (above).
 - Tests: `bills/tests/test_archived_contact.py`, `test_minty_on_its_own.py`, `test_entity_bill_contacts_create.py`,
   `test_contact_no_duplicates.py`.
 

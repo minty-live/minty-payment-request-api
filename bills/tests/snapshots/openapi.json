@@ -1,24 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ArchivedContactOut": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "ArchivedContactOut",
-        "type": "object"
-      },
       "AttachmentOut": {
         "properties": {
           "created_at": {
@@ -2552,26 +2534,166 @@
         "title": "ProfileOut",
         "type": "object"
       },
-      "PublishRefusedOut": {
-        "description": "A publish refused because the supplier is archived in Xero (owner's decisions doc C4).",
+      "PublishedBillOut": {
+        "description": "A published bill, with the supplier the publish restored first, if any (the owner, 2026-12-02).",
         "properties": {
-          "archived_contacts": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "amount_due": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount Due",
+            "type": "string"
+          },
+          "attachments": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/ArchivedContactOut"
+              "$ref": "#/components/schemas/BillAttachmentOut"
             },
-            "title": "Archived Contacts",
+            "title": "Attachments",
             "type": "array"
           },
-          "detail": {
-            "title": "Detail",
+          "contact": {
+            "title": "Contact",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "line_items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LineItemOut"
+            },
+            "title": "Line Items",
+            "type": "array"
+          },
+          "published": {
+            "title": "Published",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "restored_contacts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RestoredContactOut"
+            },
+            "title": "Restored Contacts",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          },
+          "xero_account_code": {
+            "title": "Xero Account Code",
+            "type": "string"
+          },
+          "xero_contact_id": {
+            "title": "Xero Contact Id",
             "type": "string"
           }
         },
         "required": [
-          "detail"
+          "id",
+          "entity_id",
+          "contact",
+          "xero_contact_id",
+          "status",
+          "amount",
+          "amount_due",
+          "description",
+          "due_date",
+          "invoice_date",
+          "reference",
+          "currency_code",
+          "xero_account_code",
+          "published",
+          "created_at",
+          "updated_at"
         ],
-        "title": "PublishRefusedOut",
+        "title": "PublishedBillOut",
+        "type": "object"
+      },
+      "RestoredContactOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RestoredContactOut",
         "type": "object"
       },
       "ReturnBillIn": {
@@ -3182,55 +3304,6 @@
           "updated_at"
         ],
         "title": "XeroBillSyncPayloadOut",
-        "type": "object"
-      },
-      "XeroContactLinkIn": {
-        "properties": {
-          "xero_contact_id": {
-            "title": "Xero Contact Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "xero_contact_id"
-        ],
-        "title": "XeroContactLinkIn",
-        "type": "object"
-      },
-      "XeroContactLinkOut": {
-        "properties": {
-          "contact_id": {
-            "title": "Contact Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          }
-        },
-        "required": [
-          "message",
-          "contact_id"
-        ],
-        "title": "XeroContactLinkOut",
-        "type": "object"
-      },
-      "XeroContactOut": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "xero_contact_id": {
-            "title": "Xero Contact Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "xero_contact_id",
-          "name"
-        ],
-        "title": "XeroContactOut",
         "type": "object"
       },
       "XeroStatusOut": {
@@ -5285,7 +5358,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BillOut"
+                  "$ref": "#/components/schemas/PublishedBillOut"
                 }
               }
             },
@@ -5305,7 +5378,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublishRefusedOut"
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             },
@@ -5320,6 +5393,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -6178,126 +6261,6 @@
           }
         ],
         "summary": "Create a Xero contact and persist to xero_contact_sync",
-        "tags": [
-          "Entity Bill Contacts"
-        ]
-      }
-    },
-    "/api/v1/entity-bill-contacts/xero/": {
-      "get": {
-        "description": "The contacts the company's Xero has (the stored active copies), A to Z - what a supplier\narchived in Xero can be mapped to at publish (owner's decisions doc C4, 2026-11-19).",
-        "operationId": "bills_api_config_list_xero_contacts",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/XeroContactOut"
-                  },
-                  "title": "Response",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Forbidden"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "The company's Xero contacts a supplier archived there can be mapped to",
-        "tags": [
-          "Entity Bill Contacts"
-        ]
-      }
-    },
-    "/api/v1/entity-bill-contacts/{contact_id}/xero-link/": {
-      "post": {
-        "description": "The supplier now uses that Xero contact (one of the company's active copies; accounts-api's\nrelink). One another supplier already has is refused with accounts-api's sentence - matching never\nmerges, the person merges the two in Settings first (the user, 2026-11-25). Minty never restores\nanything in Xero (C4).",
-        "operationId": "bills_api_config_link_xero_contact",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "contact_id",
-            "required": true,
-            "schema": {
-              "title": "Contact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/XeroContactLinkIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/XeroContactLinkOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Map a supplier archived in Xero to another Xero contact now",
         "tags": [
           "Entity Bill Contacts"
         ]
