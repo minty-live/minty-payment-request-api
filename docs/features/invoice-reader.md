@@ -193,8 +193,8 @@ minty-petty-cash-api's `python manage.py ai_policy`, never a release:
   (10) answered or in-flight reads a minute per person, invoices and receipts together, every
   company; the next answers `reason: "rate_limited"` (the form's "Minty is busy" words, Try again).
   Rules: minty-petty-cash-api's `docs/features/expense-ai.md`.
-- `ai_policy` (one row) also holds `primary_model`, `backup_model` and `limit_rules`, optional extra
-  caps over every company (`{"reads": n, "tokens": n, "period_days": n}`, all applying; live: none).
+- `ai_policy` (one row) also holds `primary_model` and `backup_model`; each limit is a column of its
+  own (`limit_rules`, extra caps over every company, was dropped 2026-12-03, minty-db v0.24).
 - `ai_read`: one row per read asked for - `pending`, then `ok` or `failed` - charged to one grant
   (the live one with room that expires soonest, no expiry last, so a top-up carries over), with the
   module, the model that answered, the chain tried
@@ -214,8 +214,8 @@ minty-petty-cash-api's `python manage.py ai_policy`, never a release:
   OFF, logged). Change a price with an UPDATE or `manage.py ai_policy --set-price MODEL IN OUT
   CACHED` (Petty Cash); a new model needs its price in the same change.
 - **What counts:** a grant is charged the tokens of reads a model answered (even with nothing usable
-  in them); a failed read uses none of it, though its billed tokens are recorded and count against
-  the extra caps (our cost guard). A grant is used up once its tokens reach its total - the read
+  in them); a failed read uses none of it, though its billed tokens are recorded. A grant is used up
+  once its HKD (or tokens, or reads) reach its total - the read
   that crosses it finishes. A refusal before the model is asked (switched off, file too large, no
   accounts or suppliers) uses nothing.
 - **How:** `minty_shared.django.ai_allowance` (minty-shared-py v0.7) - `reserve` under a per-company

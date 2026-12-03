@@ -321,7 +321,7 @@ def test_the_form_learns_whether_the_reader_is_on(api_client, auth_headers, test
     if switch is None:
         AiPolicy.objects.filter(id=1).delete()
         AiPolicy.objects.create(id=1, primary_model="gemini-3.8-flash", cycle_hkd=Decimal("1.00"),
-                                limit_rules=[], receipt_reader_on=True, model_prices=MODEL_PRICES)
+                                receipt_reader_on=True, model_prices=MODEL_PRICES)
     else:
         _policy(invoice_reader_on=switch)
 
