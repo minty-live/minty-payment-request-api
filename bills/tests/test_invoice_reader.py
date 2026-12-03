@@ -332,7 +332,7 @@ def test_the_form_learns_whether_the_reader_is_on(api_client, auth_headers, test
         # first_read_at: the signed-in person has never read (sizes the reading cat, 2026-11-26)
         expected = {"enabled": True, "reads_used": None, "reads_limit": None, "reads_left": None,
                     "percent_left": 100, "hkd_left": "1.00", "blocked": False, "resumes_at": None,
-                    "rate_limited": False,
+                    "rate_limited": False, "why": None,
                     "first_read_at": None}
     assert resp.status_code == 200 and resp.json() == expected
 
