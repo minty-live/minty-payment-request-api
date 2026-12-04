@@ -31,6 +31,9 @@ class XeroStatusOut(Schema):
 class EntitlementsOut(Schema):
     petty_cash_enabled: bool
     billing_enabled: bool
+    #: Why Payment Request is off - ``trial_ended`` or ``module_off`` (the gate's 403 reason,
+    #: core.entitlements.module_state); None while it is on. The web opens its dialog on it.
+    billing_off_reason: str | None = None
 
 
 class LogoutOut(Schema):
@@ -103,6 +106,7 @@ def entitlements(request):
     return EntitlementsOut(
         petty_cash_enabled=claims["petty_cash_enabled"],
         billing_enabled=claims["billing_enabled"],
+        billing_off_reason=claims["billing_off_reason"],
     )
 
 

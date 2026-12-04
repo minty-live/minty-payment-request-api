@@ -19,6 +19,23 @@ class PermissionDeniedError(Exception):
     pass
 
 
+#: The module gate's refusal ``code`` - minty-payment-request-web shows its one dialog on it.
+MODULE_OFF_CODE = "module_off"
+TRIAL_ENDED = "Your Payment Request free trial has ended. An admin can subscribe in Module & Subscription."
+NO_MODULE = (
+    "Payment Request isn't switched on for this company. An admin can turn it on in Module & Subscription."
+)
+
+
+class ModuleOffError(Exception):
+    """Payment Request is off for the company (``core/auth.py``): ``reason`` is
+    ``core.entitlements.module_state``'s answer - ``trial_ended`` or ``module_off``."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(TRIAL_ENDED if reason == "trial_ended" else NO_MODULE)
+
+
 # django-ninja puts the param source in the first segment of ``loc`` and, for a
 # body model, the schema argument name in the second. Neither means anything to
 # the person reading the message.
@@ -93,6 +110,14 @@ def register_exception_handlers(api):
         # minty-shared v0.30 (the T&C rework, 2026-12-02, fail closed): the person still owes
         # Minty's Terms, or accounts-api did not say they don't - the app shows the acceptance panel
         return api.create_response(request, {"detail": tokens.TERMS_OWED, "code": tokens.TERMS_ACCEPTANCE_REQUIRED}, status=403)
+
+    @api.exception_handler(ModuleOffError)
+    def on_module_off(request, exc):
+        # Payment Request is off - its free trial ended, say (known gap 2026-12-02): every company
+        # call is refused; the app shows one dialog on the code, with the way to Module & Subscription
+        return api.create_response(
+            request, {"detail": str(exc), "code": MODULE_OFF_CODE, "reason": exc.reason}, status=403
+        )
 
     @api.exception_handler(SchemaValidationError)
     def on_schema_validation(request, exc):

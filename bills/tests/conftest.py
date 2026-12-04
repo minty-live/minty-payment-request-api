@@ -13,6 +13,20 @@ from bills.models import Attachment, Bill, BillAttachment, CurrencyInfo
 
 
 @pytest.fixture(autouse=True)
+def _payment_request_switched_on(request, monkeypatch):
+    """Payment Request is on for every company the tests make, as for every live company that uses
+    it (its ``entity_function_map`` row). The fixtures here build companies ad hoc with no module
+    rows - and some build the module catalogue themselves and count it - so seeding rows would
+    break them; the gate is held open instead. ``@pytest.mark.module_gate`` runs the real gate
+    (``test_module_gate.py``)."""
+    if request.node.get_closest_marker("module_gate"):
+        return
+    from core import entitlements
+
+    monkeypatch.setattr(entitlements, "module_state", lambda entity_id, code, now=None: entitlements.ON)
+
+
+@pytest.fixture(autouse=True)
 def _block_real_token_service_calls(monkeypatch):
     """Stop the suite reaching a live Flask app over HTTP.
 

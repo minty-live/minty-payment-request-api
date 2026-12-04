@@ -10,7 +10,11 @@ True (legacy entities that predate the gating table).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from minty_db.enums import ModuleCode
+from minty_db.models import EntityModuleSubscription
+from minty_shared.trials import ModuleRow, trial_ended, trial_lapsed
 
 from bills.models import EntityFunction, EntityFunctionMap
 
@@ -63,6 +67,29 @@ def is_module_enabled(entity_id: str, function_code: str) -> bool:
     return False
 
 
+#: ``module_state`` answers - the ``reason`` of the gate's 403 (``core/auth.py``).
+ON = "on"
+OFF = "module_off"
+TRIAL_ENDED = "trial_ended"
+
+
+def module_state(entity_id: str, function_code: str, now: datetime | None = None) -> str:
+    """``ON``, or why not: ``TRIAL_ENDED`` (expired by subscription-api's hourly pass, or past
+    ``trial_end`` and certain to be - ``minty_shared.trials``: the switch stays on until the pass,
+    so the cut used to land mid-session up to an hour late; known gap 2026-12-02) or ``OFF``
+    (anything else: never subscribed, cancelled, switched off). Petty-cash-api's twin."""
+    now = now or datetime.now(UTC)
+    rows = [
+        ModuleRow(*values)
+        for values in EntityModuleSubscription.objects.filter(entity_id=entity_id).values_list(
+            "function_code", "phase", "trial_end", "first_billed_at", "payer_user_id"
+        )
+    ] if entity_id else []
+    if is_module_enabled(entity_id, function_code) and not trial_lapsed(rows, function_code, now):
+        return ON
+    return TRIAL_ENDED if trial_ended(rows, function_code, now) else OFF
+
+
 def get_module_claims(entity_id: str) -> dict:
     """Return the JWT-ready claim shape for both modules.
 
@@ -81,8 +108,11 @@ def get_module_claims(entity_id: str) -> dict:
     them on a page where every call failed with Unauthorized.
     """
     if not entity_id:
-        return {"billing_enabled": False, "petty_cash_enabled": False}
+        return {"billing_enabled": False, "petty_cash_enabled": False, "billing_off_reason": OFF}
+    billing = module_state(entity_id, MODULE_BILL)
     return {
-        "billing_enabled": is_module_enabled(entity_id, MODULE_BILL),
-        "petty_cash_enabled": is_module_enabled(entity_id, MODULE_PETTY_CASH),
+        "billing_enabled": billing == ON,
+        "petty_cash_enabled": module_state(entity_id, MODULE_PETTY_CASH) == ON,
+        # why Payment Request is off (the gate's 403 reason), None while it is on
+        "billing_off_reason": None if billing == ON else billing,
     }

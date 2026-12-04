@@ -8,6 +8,8 @@ from minty_db.models import Entity, User, UserEntity
 from minty_shared import logctx, tokens
 from ninja.security import HttpBearer
 
+from core import entitlements
+from core.exceptions import ModuleOffError
 from core.roles import is_superadmin
 
 logger = logging.getLogger("minty-api")
@@ -223,6 +225,16 @@ class BearerAuth(HttpBearer):
             # system superusers (system_role='superadmin') so that the entity
             # list and other "see all" paths work correctly for both groups.
             is_super_admin = system_superuser or _holds_super_admin_anywhere(user.id)
+
+            # The module (known gap 2026-12-02): every company call is refused while Payment
+            # Request is off - superusers too - and a free trial is over at its trial_end, not
+            # at the hourly pass (core.entitlements.module_state). Person-level endpoints
+            # (SelfBearerAuth) still answer. Raised past the handlers below: a 403, never a 401.
+            state = (entitlements.module_state(entity_id, entitlements.MODULE_BILL)
+                     if self.require_entity_role else entitlements.ON)
+            if state != entitlements.ON:
+                logger.info("Auth refused: Payment Request is off (%s) for entity_id=%s", state, entity_id)
+                raise ModuleOffError(state)
 
             request.auth_user = user
             request.entity_id = entity_id

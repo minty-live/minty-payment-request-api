@@ -11,9 +11,11 @@ edits the parts that belong to bills. Code: `bills/api_config.py`, `core/entitle
 
 `entity_function` is the catalogue (`PETTY_CASH`, `PAYMENT_REQUEST`) and
 `entity_function_map` the per-company switch. `core/entitlements.py` mirrors Flask's
-`_is_module_enabled`: an explicit map row wins, else the catalogue row's `is_active`, else
-on (entities older than the gating table). `GET /api/auth/entitlements` is the live
-answer the frontend uses to decide what it shows; the routers
+`_is_module_enabled`: the company's map row with `is_enabled`, and every unknown answers no (no
+catalogue row, no map row). `module_state` adds the trial (2026-12-04): a free trial past
+`trial_end` that subscription-api's hourly pass will expire is already off, and it says why -
+the module gate on every company call (`docs/features/authentication.md`). `GET
+/api/auth/entitlements` is the live answer the frontend uses to decide what it shows; the routers
 `/api/entity-functions/*` and `/api/entity-function-maps/*` (`/functions` = the names
 enabled for the entity) are **read-only**: their create / update / delete routes were removed
 2026-11-03 (owner) - which modules a company has is the subscription service's to write, and

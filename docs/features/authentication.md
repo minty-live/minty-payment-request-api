@@ -48,6 +48,19 @@ For each request the class:
    role: it is answered as a company the caller holds no role on - 401 on every business
    endpoint, a system superuser included, and the `SelfBearerAuth` endpoints carry on with no
    company at all (`core.auth.is_archived`; `bills/tests/test_archived_entity.py`).
+5. **Payment Request is on** (2026-12-04; known gap 2026-12-02 - it used to be checked only by
+   the web, on opening a screen, so a company kept working after its trial ended): once the role
+   is known, every company call - requests, payments, attachments, Xero, the Payment Settings
+   data - is refused while the module is off, a system superuser included
+   (`core.entitlements.module_state`). A free trial is over at `trial_end` when subscription-api's
+   hourly `close-trials` pass will expire it (`minty_shared.trials`: no payer, or a never-billed
+   cancelled trial; one with a payer waits for the pass, which may convert it). The 403 is
+   `{"detail": <sentence>, "code": "module_off", "reason": "trial_ended" | "module_off"}`
+   (`core.exceptions.ModuleOffError`) - "Your Payment Request free trial has ended. An admin can
+   subscribe in Module & Subscription." or "Payment Request isn't switched on for this company. An
+   admin can turn it on in Module & Subscription." The `SelfBearerAuth` endpoints still answer.
+   Tests: `bills/tests/test_module_gate.py`; everywhere else `bills/tests/conftest.py` holds the
+   gate open (the fixtures build companies with no module rows), `@pytest.mark.module_gate` runs it.
 
 A system superuser (`system_role = superadmin`) with no row on the entity gets a virtual
 `super_admin` role to **read**; every write endpoint calls
@@ -59,7 +72,7 @@ A system superuser (`system_role = superadmin`) with no row on the entity gets a
 | Endpoint | What |
 |---|---|
 | `GET /session` | the role and entity of the current token, from the DB |
-| `GET /entitlements` | `petty_cash_enabled` / `billing_enabled` read **live** from `entity_function_map` (`core/entitlements.py`) — the JWT's claims are hints only |
+| `GET /entitlements` | `petty_cash_enabled` / `billing_enabled` read **live** (`core/entitlements.py` `module_state`: `entity_function_map`, and a free trial past `trial_end` the hourly pass will expire is off) — the JWT's claims are hints only; `billing_off_reason` (2026-12-04) says why Payment Request is off, `trial_ended` or `module_off` (None while on), and the web opens its trial-ended dialog on it |
 | `GET /xero-status` | whether the **company** is live on Xero (`xero_connection_live`, database only): a Xero org linked, `status` not `disconnected`, and a refresh token on the connector (`connected_by_user_id`) or the caller. `BearerAuth` - a role on the entity is required (2026-10-06; it used to read the person's own `user.refresh_token`, a column that had moved to `user_token`, swallowed the error and always said `false`) |
 | `GET /entity-currency` | the entity's ISO currency code and its decimal places |
 | `POST /logout` | clears the presence stamps Minty keeps (`signed_in_at`, `last_seen_at`), so leaving from here counts as leaving |

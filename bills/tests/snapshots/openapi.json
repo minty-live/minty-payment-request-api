@@ -1239,6 +1239,17 @@
             "title": "Billing Enabled",
             "type": "boolean"
           },
+          "billing_off_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Off Reason"
+          },
           "petty_cash_enabled": {
             "title": "Petty Cash Enabled",
             "type": "boolean"
