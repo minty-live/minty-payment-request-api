@@ -231,17 +231,20 @@ def get_entity_bill_contacts(
 
     contacts: list[dict] | None = None
 
-    try:
-        access_token = resolve_xero_access_token_for_entity(entity_id, jwt_user_id)
-    except BillValidationError as exc:
-        logger.warning(
-            "Xero token unavailable for contact fetch, falling back to DB: %s", exc
-        )
-        access_token = None
-
     # Skip live Xero fetch when a category filter is requested: Xero contacts
     # have no category field, so fetching from Xero and then filtering by
-    # category would always produce an empty result.
+    # category would always produce an empty result. A token is asked for only
+    # when the live list would use it: a disconnected company (Minty-only) never
+    # needs one (production, 2026-12-03: two WARNINGs on its every load).
+    access_token = None
+    if is_connected and not category:
+        try:
+            access_token = resolve_xero_access_token_for_entity(entity_id, jwt_user_id)
+        except BillValidationError as exc:
+            logger.warning(
+                "Xero token unavailable for contact fetch, falling back to DB: %s", exc
+            )
+
     use_live_xero = is_connected and access_token and not category
 
     if use_live_xero:

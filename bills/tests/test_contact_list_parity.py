@@ -189,6 +189,31 @@ class TestContactListParity:
         assert "Gamma Ltd (no org id)" in names
         assert "Delta Inc (empty org id)" in names
 
+    def test_a_disconnected_company_lists_its_own_contacts_without_a_warning(
+        self,
+        api_client,
+        auth_headers,
+        test_entity,
+        test_user_entity,
+        _seed_contacts,
+        caplog,
+    ):
+        """Production, 2026-12-03: every contact load of a disconnected company (a designed,
+        Minty-only state) wrote two WARNINGs - "disconnected (organisation kept); no token" and
+        "Xero token unavailable ..., falling back to DB". It never needs a Xero token: no ask, no
+        WARNING, the list as before."""
+        test_entity.status = "disconnected"
+        test_entity.xero_org_id = "org-abc"
+        test_entity.save()
+
+        with patch(
+            "bills.services.contact_service.resolve_xero_access_token_for_entity"
+        ) as resolve, caplog.at_level("INFO"):
+            resp = api_client.get("/api/v1/entity-bill-contacts/", **auth_headers)
+        assert resp.status_code == 200 and len(resp.json()) == 5
+        resolve.assert_not_called()
+        assert [r.getMessage() for r in caplog.records if r.levelno >= 30] == []
+
     def test_falls_back_to_db_when_no_access_token(
         self,
         db,

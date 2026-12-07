@@ -32,5 +32,10 @@ Both also go to stderr, which is what Render keeps.
 - **Context is cleared** at the end of each request (`logctx.reset()`), so a reused worker never
   prints the previous caller.
 
+- **A designed state is INFO, not WARNING** (production, 2026-12-03): a disconnected company's token
+  ask logs `Xero: entity … is disconnected (organisation kept); no token` at INFO, and the contact list
+  (`contact_service.get_entity_bill_contacts`) asks for a token only when the live Xero list would use
+  it (connected, no category filter) - a disconnected company's list is its own contacts, no WARNING.
+
 Tests: `bills/tests/test_logging.py`. When you add a log call, keep ids the line already carries out of the message;
 a row id (`bill=…`, `link=…`) still belongs in it.

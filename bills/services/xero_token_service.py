@@ -101,7 +101,8 @@ def _resolve_token(
         return None, "no_org"
     if entity.status == EntityStatus.DISCONNECTED:
         # A disconnect keeps the organisation (Xero optional, 2026-11-10): no one's token stands in.
-        logger.warning("Xero: entity %s is disconnected (organisation kept); no token", entity_id)
+        # A designed state (Minty-only, the user 2026-11-27), so INFO - not a WARNING on every ask.
+        logger.info("Xero: entity %s is disconnected (organisation kept); no token", entity_id)
         return None, "disconnected"
 
     for user_id in _token_user_candidates(entity, jwt_user_id):

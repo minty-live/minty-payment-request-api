@@ -341,6 +341,20 @@ class TestResolveAccessTokenForEntity:
 
         mock_post.assert_not_called()
 
+    def test_a_disconnected_company_is_an_info_line_not_a_warning(
+        self, test_entity, test_user, test_user_entity, caplog
+    ):
+        """Disconnected is a designed state (the user, 2026-11-27: Minty-only); the person is told to
+        reconnect. Production, 2026-12-03: it was a WARNING on every ask."""
+        test_entity.xero_org_id = "org-kept"
+        test_entity.status = "disconnected"
+        test_entity.save()
+
+        with caplog.at_level("INFO"), pytest.raises(BillValidationError):
+            resolve_xero_access_token_for_entity(test_entity.id, test_user.id)
+        said = [(r.levelname, r.getMessage()) for r in caplog.records if "disconnected" in r.getMessage()]
+        assert said and all(level == "INFO" for level, _ in said), said
+
     def test_a_token_without_expiry_metadata_is_treated_as_expired(
         self, test_entity, test_user, test_user_entity
     ):
