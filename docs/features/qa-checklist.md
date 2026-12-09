@@ -56,7 +56,7 @@ endpoint needs a real `user_entity` row before it answers anything.
 - [ ] `GET /entity-currency` returns the entity's ISO currency code and `decimal_places` ("" and 2
       when none is set; JPY → 0).
 - [ ] With the entity's currency cleared, `POST /bills/`, `/bills/draft/` and `/bills/submit/`
-      → 422 "Your company has no currency set…"; a sent `currency_code` never overrides the
+      → 422 "Your entity has no currency set…"; a sent `currency_code` never overrides the
       entity's.
 - [ ] A payment posted or updated with another `currency_code` keeps its bill's currency.
 - [ ] `POST /logout` clears `signed_in_at` / `last_seen_at`.

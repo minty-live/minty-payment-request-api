@@ -25,11 +25,11 @@ token side in [authentication.md](authentication.md).
    Xero by name or made there as a supplier first (`xero_contact_for`, owner's decisions doc C1,
    2026-11-19).
 4. **Currency and lock dates** — before anything is sent (2026-11-24), the company must have a
-   currency (`require_entity_currency_code`, else 422 "Your company has no currency set…") and
+   currency (`require_entity_currency_code`, else 422 "Your entity has no currency set…") and
    one `GET /Organisation` (`_read_organisation`) is read for both:
    - its `BaseCurrency` must be the company's, else 422 "Xero uses USD for Acme Ltd, but this
-     company uses HKD in Minty, so nothing was sent. Disconnect Xero in Settings, change the
-     company's currency to USD, then connect again." (`CURRENCY_MISMATCH`; Xero can't change its
+     entity uses HKD in Minty, so nothing was sent. Disconnect Xero in Settings, change the
+     entity's currency to USD, then connect again." (`CURRENCY_MISMATCH`; Xero can't change its
      base currency, so the sentence points at Minty's). Xero not answering, or no base currency
      in its answer, only logs - the invoice names its currency, so Xero itself refuses one its
      organisation doesn't use;
@@ -46,8 +46,8 @@ token side in [authentication.md](authentication.md).
    (the `Authorization` stripped), response and response lines are stored on the sync row;
    `http_status_code`, `sync_status` (`success` / `failed`), `error_message`. A refusal is
    422 "Xero rejected the invoice: <Xero's words>", except one naming the currency
-   (`XERO_CURRENCY`: "Xero doesn't use this company's currency. Disconnect Xero in Settings,
-   change the company's currency to your Xero organisation's, then connect again.").
+   (`XERO_CURRENCY`: "Xero doesn't use this entity's currency. Disconnect Xero in Settings,
+   change the entity's currency to your Xero organisation's, then connect again.").
 6. **Attachments** — every bill attachment goes to the invoice through the **Files API**
    as a full replace (the previous FileIds are deleted first, then re-uploaded and
    associated); a payment's bank slips the same way ([payments.md](payments.md)).

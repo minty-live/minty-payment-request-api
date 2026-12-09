@@ -82,7 +82,7 @@ def test_another_companys_bill_is_refused_whole(api_client, auth_headers, bills,
     for ids in ([str(bills["paid"].id), str(other.id)], ["not-a-uuid"], [str(uuid.uuid4())]):
         resp = _post(api_client, auth_headers, ids=ids)
         assert resp.status_code == 404, ids
-        assert resp.json() == {"detail": "One of the bills isn't in this company any more. "
+        assert resp.json() == {"detail": "One of the bills isn't in this entity any more. "
                                          "Refresh the list and try again."}
 
 

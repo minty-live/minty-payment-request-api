@@ -1465,8 +1465,8 @@ def test_an_organisation_in_another_currency_is_refused_before_anything_is_sent(
     put, up, slips = _patched({"return_value": _xero_200()})
     with put as mock_put, up, slips, pytest.raises(BillValidationError) as refused:
         _publish(authorised_bill, xero_entity)
-    assert str(refused.value) == ("Xero uses USD for Acme Ltd, but this company uses HKD in Minty, so nothing was "
-                                  "sent. Disconnect Xero in Settings, change the company's currency to USD, then "
+    assert str(refused.value) == ("Xero uses USD for Acme Ltd, but this entity uses HKD in Minty, so nothing was "
+                                  "sent. Disconnect Xero in Settings, change the entity's currency to USD, then "
                                   "connect again.")
     mock_put.assert_not_called()
     authorised_bill.refresh_from_db()

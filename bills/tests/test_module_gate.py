@@ -26,7 +26,7 @@ TRIAL_ENDED = {
     "reason": "trial_ended",
 }
 SWITCHED_OFF = {
-    "detail": "Payment Request isn't switched on for this company. An admin can turn it on in Module & Subscription.",
+    "detail": "Payment Request isn't switched on for this entity. An admin can turn it on in Module & Subscription.",
     "code": "module_off",
     "reason": "module_off",
 }

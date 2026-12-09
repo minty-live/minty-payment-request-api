@@ -302,7 +302,7 @@ def test_an_archived_account_keeps_the_stored_answer_when_xero_cannot_be_asked(t
     from core.exceptions import BillValidationError
 
     def no_token():
-        raise BillValidationError("This company is disconnected from Xero. Reconnect Xero to publish.")
+        raise BillValidationError("This entity is disconnected from Xero. Reconnect Xero to publish.")
 
     assert "is archived in Xero" in books.publish_refusal(test_entity.id, draft_bill, token=no_token)
 

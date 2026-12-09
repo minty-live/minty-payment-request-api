@@ -38,7 +38,7 @@ archived one (`archived_at` set; it replaced a dead `status != 'deleted'` filter
 
 **Live on Xero, no code is added or deleted here (the user, 2026-11-23):** while the company is live
 (`books.live_on_xero`: `connected`, an organisation, `setup_mode` not `'minty'`), `POST /` and
-`DELETE /{id}` answer 409 "This company is connected to Xero, so accounts are added and changed in
+`DELETE /{id}` answer 409 "This entity is connected to Xero, so accounts are added and changed in
 Xero. Make the change there, and Minty follows." and write nothing. `PUT /{id}` (the tick) is a
 setting, not the chart, and stays. No front end calls `POST` or `DELETE` today. Tests:
 `test_entity_bill_accounts_update.py`.

@@ -36,7 +36,7 @@ change rewrites them - only the next successful publish.
 | `POST /entity-bill-contacts/` | Kept in Minty (`xero_contact_sync` with no Xero id, `source = 'user'`), with no Xero call. A name it already has, ignoring case and spaces, is that supplier |
 | A bill's supplier (`Bill.xero_contact_id`) | Takes a Xero id or, for a supplier with none, its row id; for such a company no Xero-keyed row is ever made |
 | `GET /auth/xero-status` | Also answers `minty_only` (added 2026-11-10; the OpenAPI snapshot took it deliberately). minty-payment-request-web hides every Publish for it and shows its bill codes in Settings |
-| `POST /bills/{id}/publish/` | 422 _This company keeps its books in Minty and isn't connected to Xero, so there's nowhere to publish to._ - before Xero is asked |
+| `POST /bills/{id}/publish/` | 422 _This entity keeps its books in Minty and isn't connected to Xero, so there's nowhere to publish to._ - before Xero is asked |
 
 Its bill codes are its own expense accounts: onboarding's Accounting Setup writes them to
 `entity_bill_account_xero` with no Xero id, as a hand-added code is.
@@ -48,7 +48,7 @@ Tests: `bills/tests/test_minty_on_its_own.py`.
 local `postgres`; Supabase waits for the owner), and Minty's load now does the same (`gen.py`).
 
 **A disconnected company** keeps its Xero organisation (2026-11-10, minty-accounts-api): the token
-lookup (`xero_token_service._resolve_token`) refuses it before any token is looked at - _This company
+lookup (`xero_token_service._resolve_token`) refuses it before any token is looked at - _This entity
 is disconnected from Xero. Reconnect Xero to publish._ - so a member's own Xero token never stands in
 for the connection the company dropped. A supplier linked to an existing Xero contact - at
 "+ Add" while live (C5) or at publish - takes Xero's name and its bills follow

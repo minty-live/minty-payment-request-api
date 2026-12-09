@@ -288,7 +288,7 @@ def test_a_code_with_no_account_changes_no_module_row(api, entity, auth_headers)
 
 
 ACCOUNTS_IN_XERO = (
-    "This company is connected to Xero, so accounts are added and changed in Xero. "
+    "This entity is connected to Xero, so accounts are added and changed in Xero. "
     "Make the change there, and Minty follows."
 )
 

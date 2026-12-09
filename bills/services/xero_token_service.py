@@ -207,7 +207,7 @@ def resolve_xero_access_token_for_entity(
         )
     if failure_reason == "disconnected":
         raise BillValidationError(
-            "This company is disconnected from Xero. Reconnect Xero to publish."
+            "This entity is disconnected from Xero. Reconnect Xero to publish."
         )
 
     # Fast path: the Flask app refreshes on its own traffic and the result is in

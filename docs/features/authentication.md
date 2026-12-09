@@ -57,7 +57,7 @@ For each request the class:
    cancelled trial; one with a payer waits for the pass, which may convert it). The 403 is
    `{"detail": <sentence>, "code": "module_off", "reason": "trial_ended" | "module_off"}`
    (`core.exceptions.ModuleOffError`) - "Your Payment Request free trial has ended. An admin can
-   subscribe in Module & Subscription." or "Payment Request isn't switched on for this company. An
+   subscribe in Module & Subscription." or "Payment Request isn't switched on for this entity. An
    admin can turn it on in Module & Subscription." The `SelfBearerAuth` endpoints still answer.
    Tests: `bills/tests/test_module_gate.py`; everywhere else `bills/tests/conftest.py` holds the
    gate open (the fixtures build companies with no module rows), `@pytest.mark.module_gate` runs it.

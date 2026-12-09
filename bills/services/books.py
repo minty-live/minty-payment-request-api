@@ -12,7 +12,7 @@ from minty_db.models import AccountInfo, Entity, XeroAccount
 
 logger = logging.getLogger("minty-api")
 
-NOT_IN_XERO = "This company keeps its books in Minty and isn't connected to Xero, so there's nowhere to publish to."
+NOT_IN_XERO = "This entity keeps its books in Minty and isn't connected to Xero, so there's nowhere to publish to."
 #: Connecting Xero later (Settings Phase 2, 2026-11-11): signed in, the accounts not matched yet.
 STILL_MATCHING = "Finish matching your accounts to Xero first (Settings, under Integration), then publish."
 #: Phase 3 of the matching (owner, 2026-11-12): an open matching for these holds every publish; a
@@ -37,7 +37,7 @@ def minty_on_its_own(entity_id) -> bool:
 
 #: The user's rule (2026-11-23): while live on Xero, the chart is Xero's to change.
 ACCOUNTS_IN_XERO = (
-    "This company is connected to Xero, so accounts are added and changed in Xero. "
+    "This entity is connected to Xero, so accounts are added and changed in Xero. "
     "Make the change there, and Minty follows."
 )
 

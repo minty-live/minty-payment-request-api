@@ -663,7 +663,7 @@ def create_entity_bill_contact_in_xero(
 
     entity = Entity.objects.filter(id=entity_id).first()
     if not entity:
-        raise BillValidationError("I couldn't find that company.")
+        raise BillValidationError("I couldn't find that entity.")
     offline = minty_on_its_own(entity_id) or entity.status != "connected" or not entity.xero_org_id
 
     def token_for() -> str:

@@ -45,7 +45,7 @@ STATUS_LABELS = {
 
 NOTHING_CHOSEN = "There are no bills to download. Tick some bills, or change the filters."
 TOO_MANY = f"That's more than {MAX_IDS:,} bills. Narrow the filters to {MAX_IDS:,} or fewer."
-NOT_FOUND = "One of the bills isn't in this company any more. Refresh the list and try again."
+NOT_FOUND = "One of the bills isn't in this entity any more. Refresh the list and try again."
 
 _CENT = Decimal("0.01")
 

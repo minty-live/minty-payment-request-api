@@ -43,12 +43,12 @@ logger = logging.getLogger("minty-api")
 #: The organisation's base currency isn't the company's (2026-11-24): nothing is sent. Xero can't
 #: change its base currency, so the sentence points at Minty's.
 CURRENCY_MISMATCH = (
-    "Xero uses {xero} for {org}, but this company uses {minty} in Minty, so nothing was sent. "
-    "Disconnect Xero in Settings, change the company's currency to {xero}, then connect again."
+    "Xero uses {xero} for {org}, but this entity uses {minty} in Minty, so nothing was sent. "
+    "Disconnect Xero in Settings, change the entity's currency to {xero}, then connect again."
 )
 #: Xero refusing the invoice over its currency (an organisation not using the company's).
 XERO_CURRENCY = (
-    "Xero doesn't use this company's currency. Disconnect Xero in Settings, change the company's "
+    "Xero doesn't use this entity's currency. Disconnect Xero in Settings, change the entity's "
     "currency to your Xero organisation's, then connect again."
 )
 
@@ -130,7 +130,7 @@ def publish_bill_to_xero(bill_id: str, entity_id: str, user_id: str, access_toke
     entity = _load_entity(entity_id)
     xero_org_id = entity.xero_org_id
     if not xero_org_id:
-        raise BillValidationError("This company isn't connected to Xero yet.")
+        raise BillValidationError("This entity isn't connected to Xero yet.")
     if not access_token:
         raise BillValidationError("The Xero connection needs reconnecting before I can publish.")
     # A bill needs its invoice to be published (owner, 2026-10-27). Submit can't require
@@ -432,7 +432,7 @@ def _load_entity(entity_id: str) -> Entity:
     try:
         return Entity.objects.get(id=entity_id)
     except Entity.DoesNotExist:
-        raise BillValidationError("I couldn't find that company.")
+        raise BillValidationError("I couldn't find that entity.")
 
 
 _HK_TZ = ZoneInfo("Asia/Hong_Kong")
@@ -1258,7 +1258,7 @@ def upload_bankslip_to_xero(
     entity = _load_entity(entity_id)
     xero_org_id = entity.xero_org_id
     if not xero_org_id:
-        raise BillValidationError("This company isn't connected to Xero yet.")
+        raise BillValidationError("This entity isn't connected to Xero yet.")
     if not access_token:
         raise BillValidationError("The Xero connection needs reconnecting before I can publish.")
 

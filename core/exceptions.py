@@ -23,7 +23,7 @@ class PermissionDeniedError(Exception):
 MODULE_OFF_CODE = "module_off"
 TRIAL_ENDED = "Your Payment Request free trial has ended. An admin can subscribe in Module & Subscription."
 NO_MODULE = (
-    "Payment Request isn't switched on for this company. An admin can turn it on in Module & Subscription."
+    "Payment Request isn't switched on for this entity. An admin can turn it on in Module & Subscription."
 )
 
 
