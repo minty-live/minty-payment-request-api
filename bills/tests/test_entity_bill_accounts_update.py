@@ -240,6 +240,20 @@ def test_a_tick_change_moves_the_payment_request_module_row(api, entity, auth_he
 
 
 @pytest.mark.django_db
+def test_a_tick_change_moves_every_account_on_a_shared_xero_account(api, entity, auth_headers):
+    """The owner, 2026-12-09: several accounts may share one Xero account - its one bill code
+    switches Payment Request on or off for all of them."""
+    _account(entity, "600")
+    untick = _account(entity, "610")
+    first = _info(entity, "610")
+    second = _info(entity, "610")
+    AccountInfo.objects.filter(id=second.id).update(code="6110")
+
+    assert _put(api, auth_headers, untick, {"is_active": False}).status_code == 200
+    assert (_module(first).is_active, _module(second).is_active) == (False, False)
+
+
+@pytest.mark.django_db
 def test_there_is_no_default_account_code(api, entity, auth_headers):
     """No default account code (owner, 2026-11-18): is_default is ignored on the way in, written
     nowhere and not answered."""

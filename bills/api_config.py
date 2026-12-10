@@ -177,14 +177,15 @@ def _mirror_module(account: EntityBillAccountXero) -> None:
     (2026-11-11). Onboarding's Payment Settings step writes both; the Xero-optional design reads
     the module row, and this table stays what Payment Request itself reads until its CONTRACT.
 
-    The account is the company's ``account_info`` row with this Xero id, else (a Minty company's
+    The accounts are the company's ``account_info`` rows with this Xero id - several may share one
+    (the owner, 2026-12-09), and the one bill code stands for all of them - else (a Minty company's
     own account, no Xero id) the active one with this code. No account - a code added by hand -
     leaves the module rows alone. Runs inside the caller's transaction."""
     code = (account.account_code or "").strip()
     xero_id = (account.xero_account_id or "").strip()
     rows = AccountInfo.objects.filter(entity_id=account.entity_id)
     if xero_id:
-        info = rows.filter(xero_account_id=xero_id).first()
+        infos = list(rows.filter(xero_account_id=xero_id))
     else:
         info = (
             rows.filter(record_status="active")
@@ -194,16 +195,16 @@ def _mirror_module(account: EntityBillAccountXero) -> None:
             if code
             else None
         )
-    if info is None:
-        return
+        infos = [info] if info is not None else []
     # No default account code (owner, 2026-11-18): is_default is left alone.
     values = {"is_active": bool(account.is_active) and not account.is_deleted}
-    AccountModule.objects.update_or_create(
-        account_id=info.id,
-        module_code="PAYMENT_REQUEST",
-        defaults=values,
-        create_defaults={**values, "entity_id": account.entity_id},
-    )
+    for info in infos:
+        AccountModule.objects.update_or_create(
+            account_id=info.id,
+            module_code="PAYMENT_REQUEST",
+            defaults=values,
+            create_defaults={**values, "entity_id": account.entity_id},
+        )
 
 
 @entity_bill_accounts_router.post(

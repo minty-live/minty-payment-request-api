@@ -56,7 +56,10 @@ for the connection the company dropped. A supplier linked to an existing Xero co
 (`minty_changed_at`; the user, 2026-11-27: disconnected = Minty-only), so the reconnect's matching asks
 about it. An account archived in Settings leaves the bill picker (its `entity_bill_account_xero` row off)
 and stays on old bills: `BillLine._account_for_code` takes an archived account (Xero's status still
-ACTIVE) when no active one has the code, so an edit, which rewrites the lines, keeps it.
+ACTIVE) when no active one has the code, so an edit, which rewrites the lines, keeps it. Several accounts
+may share one Xero account, so one Xero code (the owner, 2026-12-09; minty-db v0.28): a line already on one
+of them keeps it, a new line takes the group's main (the oldest); the bill picker lists the code once
+(`entity_bill_account_xero` stays one row per Xero account).
 
 ## Connecting Xero later (Settings Phase 2, 2026-11-11)
 

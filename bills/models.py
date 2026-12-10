@@ -228,7 +228,10 @@ class BillLine(models.Model):
         No active one: one the company archived in Settings (the user, 2026-11-27: out of the pickers,
         still on old bills - Xero's status untouched, so never one Xero archived), so a bill edited
         with its code keeps it; else an account with that code merged away stands for the account it
-        was merged into, so a bill edited with its old code keeps its account."""
+        was merged into, so a bill edited with its old code keeps its account.
+
+        Several accounts may share one Xero account, so one Xero code (the owner, 2026-12-09): a line
+        already on one of them keeps it; a new one takes the group's main, the oldest."""
         code = (self.account_code or "").strip()
         if not code or not self.bill_id:
             return None
@@ -237,13 +240,17 @@ class BillLine(models.Model):
         entity_id = Bill.objects.filter(id=self.bill_id).values_list("entity_id", flat=True).first()
         if entity_id is None:
             return None
-        active = AccountInfo.objects.filter(entity_id=entity_id, status="ACTIVE", record_status="active")
+        active = AccountInfo.objects.filter(entity_id=entity_id, status="ACTIVE",
+                                            record_status="active").order_by("created_at", "id")
+        if self.account_id and active.filter(id=self.account_id).filter(
+                models.Q(xero_code=code) | models.Q(code=code)).exists():
+            return self.account_id
         found = (active.filter(xero_code=code).values_list("id", flat=True).first()
                  or active.filter(code=code).values_list("id", flat=True).first())
         if found:
             return found
         archived = AccountInfo.objects.filter(entity_id=entity_id, status="ACTIVE", record_status="archived",
-                                              merged_into__isnull=True)
+                                              merged_into__isnull=True).order_by("created_at", "id")
         found = (archived.filter(xero_code=code).values_list("id", flat=True).first()
                  or archived.filter(code=code).values_list("id", flat=True).first())
         if found:

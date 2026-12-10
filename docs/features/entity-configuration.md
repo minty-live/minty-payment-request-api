@@ -48,8 +48,9 @@ Petty Cash's `account_info.status` (Petty Cash's tick state; its publish refuses
 code), so the old "mirror into account_info" was removed on 2026-10-01 - it unticked codes in Petty
 Cash. **The account's `account_module` PAYMENT_REQUEST row follows (2026-11-11):** `PUT /{id}` and
 `DELETE /{id}` set its `is_active` (live and ticked), in the same transaction (`_mirror_module`), as onboarding's step 8 writes
-both. The account is the `account_info` row with this Xero id, else (a Minty company's own) the
-active one with this code; a code added by hand has none and changes no module row. **At least one ticked:** a PUT that would untick the entity's last live
+both. The accounts are the `account_info` rows with this Xero id - several may share one (the owner,
+2026-12-09; the one bill code stands for all of them) - else (a Minty company's own) the active one with
+this code; a code added by hand has none and changes no module row. **At least one ticked:** a PUT that would untick the entity's last live
 (`is_deleted=False`) code of a `BILL_SETTINGS_ACCOUNT_TYPES` type answers **409** "Keep at least
 one account code ticked." and writes nothing (the entity's rows are locked `FOR UPDATE` in id
 order, so two parallel unticks cannot both pass). minty-payment-request-web sends ticks ON before OFF so a

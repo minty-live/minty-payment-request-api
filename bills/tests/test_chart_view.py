@@ -153,3 +153,25 @@ def test_the_duplicate_warning_names_the_supplier_now(api_client, auth_headers, 
     with pytest.raises(DuplicateBill) as caught:
         ask_about_duplicates(bill["bill"].entity_id, _Data(), other)
     assert caught.value.found[0]["contact"] == "Corner Bakery Ltd"
+
+
+def test_a_code_several_accounts_share_goes_to_the_oldest_and_a_line_keeps_its_own(bill, test_entity):
+    """The owner, 2026-12-09: several accounts may share one Xero account, so one Xero code. A new
+    line takes the group's main - the oldest; a line already on one of them keeps it when saved again."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    AccountInfo.objects.filter(id=bill["rent"].id).update(xero_account_id="x-469",
+                                                          created_at=timezone.now() - timedelta(days=3))
+    newer = _account(test_entity, "469", "Rent", xero_account_id="x-469")
+    AccountInfo.objects.filter(id=newer.id).update(code="6110")
+
+    fresh = BillLine.objects.create(bill=bill["bill"], description="New", account_code="469", line_amount=1)
+    assert fresh.account_id == bill["rent"].id
+
+    BillLine.objects.filter(id=fresh.id).update(account_id=newer.id)
+    fresh.refresh_from_db()
+    fresh.account_code = "469"
+    fresh.save(update_fields=["account_code"])
+    assert BillLine.objects.get(id=fresh.id).account_id == newer.id
