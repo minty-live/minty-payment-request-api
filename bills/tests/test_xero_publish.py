@@ -1508,3 +1508,136 @@ def test_xero_refusing_the_currency_says_what_to_change(authorised_bill, xero_en
     with put, up, slips, pytest.raises(BillValidationError) as refused:
         _publish(authorised_bill, xero_entity)
     assert str(refused.value) == XERO_CURRENCY
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# AN ACCOUNT XERO REFUSES (2026-12-11)
+# ═══════════════════════════════════════════════════════════════════════════
+# Rebecca Company Limited (8 Dec 2026): account 461 left Xero after Minty's last sync, so the
+# pre-publish check (books.stale_matches, which reads Minty's copy of the chart) let the bill go and
+# Xero refused it in its own words. Now Xero is asked about the refused account, Minty's copy takes
+# its answer (so the next publish is held before Xero), accounts-api's full sync is started, and the
+# refusal is A3's sentence.
+
+_REFUSED_461 = "Account code '461' has been archived, or has been deleted. Each line item must reference a valid account."
+_A3_461 = ("Printing & Stationery (461) is archived in Xero. Please check it in Xero, then map this account to the "
+           "one you want to use (Settings, under General), and publish again.")
+
+
+def _xero_refuses(message=_REFUSED_461):
+    refusal = MagicMock(status_code=400, headers={}, text="refused")
+    refusal.json.return_value = {"Elements": [{"ValidationErrors": [{"Message": message}]}]}
+    return refusal
+
+
+@pytest.fixture
+def printing_461(authorised_bill, xero_entity):
+    """The bill's one line on Printing & Stationery (Minty 5002, Xero 461), which Minty's copy still
+    holds as ACTIVE."""
+    from django.utils import timezone
+    from minty_db.models import AccountInfo, XeroAccount
+
+    account = AccountInfo.objects.create(
+        entity_id=xero_entity.id, name="Printing & Stationery", type="EXPENSE", xero_code="461", code="5002",
+        account_type="expense", xero_account_id="g-461", status="ACTIVE", record_status="active", source="xero")
+    XeroAccount.objects.create(entity_id=xero_entity.id, xero_org_id=FAKE_ORG_ID, xero_guid="g-461",
+                               code="461", name="Printing & Stationery", xero_type="EXPENSE", status="ACTIVE",
+                               synced_at=timezone.now())
+    line = BillLineItem.objects.create(bill=authorised_bill, description="Paper", quantity=1, unit_amount=500,
+                                       line_amount=500, account_code="461")
+    assert line.account_id == account.id
+    return account
+
+
+def _xero_says(status_code, body=None):
+    """``requests.get`` for the publish: the Organisation from conftest's ``xero_organisation``, and
+    ``GET /Accounts/{id}`` answered here (an exception to raise it)."""
+    real_get = requests.get
+    asked = []
+
+    def get(url, *args, **kwargs):
+        if "/Accounts/" not in str(url):
+            return real_get(url, *args, **kwargs)
+        asked.append((str(url), kwargs))
+        if isinstance(status_code, Exception):
+            raise status_code
+        return MagicMock(status_code=status_code, json=MagicMock(return_value=body))
+
+    return patch("requests.get", side_effect=get), asked
+
+
+def _copy_status(entity):
+    from minty_db.models import XeroAccount
+
+    return XeroAccount.objects.get(entity_id=entity.id, xero_guid="g-461").status
+
+
+@pytest.mark.django_db
+def test_xero_refusing_an_account_refreshes_it_and_says_what_to_do(authorised_bill, xero_entity, xero_user_entity,
+                                                                    printing_461):
+    from bills.services import books
+
+    put, up, slips = _patched({"return_value": _xero_refuses()})
+    get, asked = _xero_says(200, {"Accounts": [{"AccountID": "g-461", "Status": "ARCHIVED"}]})
+    with put, up, slips, get, patch("bills.services.xero_sync.request_sync") as sync, \
+            pytest.raises(BillValidationError) as refused:
+        _publish(authorised_bill, xero_entity)
+
+    assert str(refused.value) == _A3_461
+    assert [url.rsplit("/", 2)[-2:] for url, _ in asked] == [["Accounts", "g-461"]]
+    assert asked[0][1]["headers"]["Xero-Tenant-Id"] == FAKE_ORG_ID
+    assert _copy_status(xero_entity) == "ARCHIVED"
+    sync.assert_called_once_with(xero_entity.id, force=True)
+    authorised_bill.refresh_from_db()
+    assert authorised_bill.published == Bill.PublishStatus.FAILED
+    # the next publish is held before Xero is sent anything
+    assert books.stale_matches(xero_entity.id, FAKE_ORG_ID, authorised_bill) == [_A3_461]
+
+
+@pytest.mark.django_db
+def test_an_account_xero_no_longer_has_reads_deleted(authorised_bill, xero_entity, xero_user_entity, printing_461):
+    put, up, slips = _patched({"return_value": _xero_refuses()})
+    get, _asked = _xero_says(404)
+    with put, up, slips, get, patch("bills.services.xero_sync.request_sync"), \
+            pytest.raises(BillValidationError) as refused:
+        _publish(authorised_bill, xero_entity)
+    assert str(refused.value) == _A3_461
+    assert _copy_status(xero_entity) == "DELETED"
+
+
+@pytest.mark.django_db
+def test_xero_unreachable_for_the_account_still_says_what_to_do(authorised_bill, xero_entity, xero_user_entity,
+                                                                printing_461):
+    """Xero's refusal already says the code is gone: the sentence is Minty's; the copy waits for the sync."""
+    put, up, slips = _patched({"return_value": _xero_refuses()})
+    get, _asked = _xero_says(requests.ConnectionError("down"))
+    with put, up, slips, get, patch("bills.services.xero_sync.request_sync") as sync, \
+            pytest.raises(BillValidationError) as refused:
+        _publish(authorised_bill, xero_entity)
+    assert str(refused.value) == _A3_461
+    assert _copy_status(xero_entity) == "ACTIVE"
+    sync.assert_called_once_with(xero_entity.id, force=True)
+
+
+@pytest.mark.django_db
+def test_a_republish_refused_over_an_account_says_what_to_do(authorised_bill, xero_entity, xero_user_entity,
+                                                             printing_461):
+    _make_successful_sync(authorised_bill)
+    get, _asked = _xero_says(200, {"Accounts": [{"AccountID": "g-461", "Status": "ARCHIVED"}]})
+    with patch(_POST_PATH, return_value=_xero_refuses()), patch(_UPLOAD_ATTACHMENTS_PATH), \
+            patch(_UPLOAD_BANKSLIPS_PATH), get, patch("bills.services.xero_sync.request_sync"), \
+            pytest.raises(BillValidationError) as refused:
+        _publish(authorised_bill, xero_entity)
+    assert str(refused.value) == _A3_461
+    assert _copy_status(xero_entity) == "ARCHIVED"
+
+
+@pytest.mark.django_db
+def test_a_refused_code_minty_does_not_know_keeps_xeros_words(authorised_bill, xero_entity, xero_user_entity):
+    message = "Account code '999' has been archived, or has been deleted. Each line item must reference a valid account."
+    put, up, slips = _patched({"return_value": _xero_refuses(message)})
+    with put, up, slips, patch("bills.services.xero_sync.request_sync") as sync, \
+            pytest.raises(BillValidationError) as refused:
+        _publish(authorised_bill, xero_entity)
+    assert str(refused.value) == f"Xero rejected the invoice: {message}"
+    sync.assert_called_once_with(xero_entity.id, force=True)

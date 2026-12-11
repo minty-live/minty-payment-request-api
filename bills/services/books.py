@@ -4,6 +4,7 @@ onboarding has ``entities.setup_mode = 'minty'`` and no Xero organisation: its s
 and its bills are never published. Connected later, Xero's rules apply again."""
 
 import logging
+import re
 from collections.abc import Callable
 
 import requests
@@ -137,3 +138,77 @@ def stale_matches(entity_id, org, bill, token: Callable[[], str | None] | None =
                 token and _restored_in_xero(entity_id, org, token, account)):
             out.append(ARCHIVED_ACCOUNT.format(**named))
     return out
+
+
+#: Xero refusing a line's account (its words): "Account code '461' has been archived, or has been deleted."
+_REFUSED_CODE = re.compile(r"Account code '([^']+)' has been archived, or has been deleted", re.IGNORECASE)
+
+
+def refused_accounts(entity_id, org, bill, error: str, access_token: str) -> str | None:
+    """Xero refused the invoice over account codes that left Xero after Minty's last sync, which
+    ``stale_matches`` reads (Rebecca Company Limited, 2026-12-11): ask Xero about each such account,
+    write its answer into Minty's copy (so the next publish is held before Xero), start accounts-api's
+    full sync, and answer A3's sentence for each - or None when Xero refused no account Minty knows."""
+    codes = {c.strip() for c in _REFUSED_CODE.findall(error or "") if c.strip()}
+    if not codes:
+        return None
+    from bills.models import BillLine
+    from bills.services.xero_sync import request_sync
+
+    request_sync(str(entity_id), force=True)  # the chart, as accounts-api reads it, for every screen
+    org = str(org or "")
+    lines = BillLine.objects.filter(bill_id=bill.id, account_code__in=codes).values_list("account_id", "account_code")
+    account_ids = {a for a, _c in lines if a}
+    accounts = {a.id: a for a in AccountInfo.objects.filter(id__in=account_ids)}
+    named = {(a.xero_code or "").strip() for a in accounts.values()}
+    # a code no line names by account (the header's, or a line saved after its account left)
+    for account in AccountInfo.objects.filter(entity_id=entity_id, xero_code__in=codes - named,
+                                              xero_account_id__isnull=False, merged_into__isnull=True
+                                              ).order_by("created_at", "id"):
+        if (account.xero_code or "").strip() not in named:
+            accounts[account.id] = account
+            named.add((account.xero_code or "").strip())
+    if not accounts:
+        logger.warning("Publish: Xero refused account codes %s, which entity %s doesn't hold", sorted(codes), entity_id)
+        return None
+    out = []
+    for account in sorted(accounts.values(), key=lambda a: (a.xero_code or "", a.name)):
+        _refresh_copy(entity_id, org, access_token, account)
+        out.append(ARCHIVED_ACCOUNT.format(name=account.name, code=account.xero_code or account.code or "-"))
+    return "\n".join(out)
+
+
+def _refresh_copy(entity_id, org: str, access_token: str, account: AccountInfo) -> None:
+    """Minty's copy of one Xero account takes Xero's status now (``GET /Accounts/{id}``): its word, or
+    DELETED when Xero no longer has it. ACTIVE, any other answer, or no answer leaves the copy to
+    accounts-api's sync (logged)."""
+    from bills.services.xero_publish_service import XERO_API_BASE
+
+    guid = account.xero_account_id
+    if not guid:
+        return
+    try:
+        response = requests.get(f"{XERO_API_BASE}/Accounts/{guid}",
+                                headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json",
+                                         "Xero-Tenant-Id": org}, timeout=ACCOUNT_TIMEOUT)
+    except requests.RequestException as exc:
+        logger.warning("Publish: Xero unreachable refreshing refused account %s: %s", guid, exc)
+        return
+    if response.status_code == 404:
+        status = "DELETED"
+    elif response.status_code == 200:
+        try:
+            found = (response.json() or {}).get("Accounts") or []
+        except ValueError:
+            logger.warning("Publish: Xero's answer for refused account %s was not JSON", guid)
+            return
+        status = str((found[0].get("Status") if found else "") or "").strip().upper()
+    else:
+        logger.warning("Publish: Xero answered %s refreshing refused account %s", response.status_code, guid)
+        return
+    if not status or status == "ACTIVE":
+        logger.warning("Publish: Xero refused account %s but reads it %s", guid, status or "without a status")
+        return
+    updated = XeroAccount.objects.filter(entity_id=entity_id, xero_org_id=org, xero_guid=guid).update(
+        status=status, synced_at=timezone.now())
+    logger.info("Publish: refused account %s (%s) reads %s in Xero; %s copy updated", account.id, guid, status, updated)

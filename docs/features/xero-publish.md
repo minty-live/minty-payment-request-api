@@ -47,7 +47,8 @@ token side in [authentication.md](authentication.md).
    `http_status_code`, `sync_status` (`success` / `failed`), `error_message`. A refusal is
    422 "Xero rejected the invoice: <Xero's words>", except one naming the currency
    (`XERO_CURRENCY`: "Xero doesn't use this entity's currency. Disconnect Xero in Settings,
-   change the entity's currency to your Xero organisation's, then connect again.").
+   change the entity's currency to your Xero organisation's, then connect again."), or one naming
+   an account code (below).
 6. **Attachments** — every bill attachment goes to the invoice through the **Files API**
    as a full replace (the previous FileIds are deleted first, then re-uploaded and
    associated); a payment's bank slips the same way ([payments.md](payments.md)).
@@ -102,6 +103,16 @@ in Xero and caches it.
   and the 409 `archived_contacts` are gone (2026-12-02).
 - A3: `books.stale_matches` uses the doc's sentence, and a line saved by code alone after its account left
   Xero (no `account_id`) is held too.
+- **An account that left Xero after the last sync (2026-12-11, Rebecca Company Limited's 461):**
+  `stale_matches` reads Minty's copy (`xero_account`), which changes only when accounts-api's sync runs,
+  so such a bill reaches Xero and Xero refuses it ("Account code '461' has been archived, or has been
+  deleted."). On that refusal - first publish, void-and-recreate and update alike -
+  `books.refused_accounts` starts accounts-api's full sync (`request_sync(force=True)`, background),
+  asks Xero `GET /Accounts/{id}` for each account the bill holds with the refused code (the line's
+  account, else the company's oldest with that Xero code) and writes Xero's status into the copy (404 =
+  DELETED; ACTIVE or no answer leaves it to the sync, logged), so the next publish is held before Xero.
+  The 422 is the A3 sentence per account; a code Minty doesn't hold keeps Xero's words. Tests:
+  `test_xero_publish.py` (AN ACCOUNT XERO REFUSES).
 - One contact list (C3): the picker's live Xero list leaves out a contact Minty deleted or merged away
   (`get_entity_bill_contacts`); Minty-made suppliers are appended as before. A bill already on an
   archived supplier keeps it; its publish brings back one archived in Minty and refuses one archived in

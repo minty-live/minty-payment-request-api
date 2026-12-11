@@ -71,8 +71,10 @@ rule and what to change rather than apologise: Xero can't change an organisation
 currency, so both point at the company's currency in Minty - `CURRENCY_MISMATCH` ("Xero uses
 USD for Acme Ltd, but this entity uses HKD in Minty, so nothing was sent. Disconnect Xero in
 Settings, change the entity's currency to USD, then connect again.") before anything is sent,
-and `XERO_CURRENCY` for a refusal Xero itself gives (`_rejected`; every other refusal keeps
-"Xero rejected the invoice: <Xero's words>").
+and `XERO_CURRENCY` for a refusal Xero itself gives (`_rejected`). Xero refusing an account code
+("Account code '461' has been archived, or has been deleted") answers A3's `ARCHIVED_ACCOUNT` for
+each account Minty holds with that code (`_refused` -> `books.refused_accounts`, 2026-12-11); every
+other refusal keeps "Xero rejected the invoice: <Xero's words>".
 
 Some tests assert on this copy (`test_xero_publish.py`,
 `test_entity_bill_contacts_create.py`). That is deliberate -- it stops a message

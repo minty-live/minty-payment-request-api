@@ -257,7 +257,7 @@ def publish_bill_to_xero(bill_id: str, entity_id: str, user_id: str, access_toke
             bill, Audit.Action.PUBLISHED_TO_XERO, user_id,
             f"Publish failed: {sync.error_message[:200]}",
         )
-        raise BillValidationError(_rejected("Xero rejected the invoice", sync.error_message))
+        raise BillValidationError(_refused(bill, entity, access_token, "Xero rejected the invoice", sync.error_message))
 
     logger.info("publish_bill_to_xero: completed bill=%s sync=%s", bill_id, sync.id)
     return {"bill": bill, "sync_id": str(sync.id)}
@@ -366,7 +366,8 @@ def _update_bill_to_xero(
                 bill, Audit.Action.PUBLISHED_TO_XERO, user_id,
                 f"Recreate as DRAFT failed: {sync.error_message[:200]}",
             )
-            raise BillValidationError(_rejected("Xero rejected the new DRAFT invoice", sync.error_message))
+            raise BillValidationError(
+                _refused(bill, entity, access_token, "Xero rejected the new DRAFT invoice", sync.error_message))
 
         logger.info("_update_bill_to_xero: completed (void+recreate) bill=%s sync=%s", bill.id, sync.id)
         return {"bill": bill, "sync_id": str(sync.id)}
@@ -408,7 +409,7 @@ def _update_bill_to_xero(
             bill, Audit.Action.PUBLISHED_TO_XERO, user_id,
             f"Update failed: {sync.error_message[:200]}",
         )
-        raise BillValidationError(_rejected("Xero rejected the update", sync.error_message))
+        raise BillValidationError(_refused(bill, entity, access_token, "Xero rejected the update", sync.error_message))
 
     logger.info("_update_bill_to_xero: completed bill=%s sync=%s", bill.id, sync.id)
     return {"bill": bill, "sync_id": str(sync.id)}
@@ -467,6 +468,15 @@ def _rejected(prefix: str, error: str) -> str:
     if "currency" in (error or "").lower():
         return XERO_CURRENCY
     return f"{prefix}: {error}"
+
+
+def _refused(bill: Bill, entity: Entity, access_token: str, prefix: str, error: str) -> str:
+    """``_rejected``, except Xero refusing an account Minty's copy still held as active (2026-12-11):
+    that account is refreshed and the sentence is A3's (``books.refused_accounts``)."""
+    from bills.services import books
+
+    return (books.refused_accounts(entity.id, entity.xero_org_id, bill, error, access_token)
+            or _rejected(prefix, error))
 
 
 def _refuse_another_currency(organisation: dict | None, currency: str, entity_id, xero_org_id) -> None:
