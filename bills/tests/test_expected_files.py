@@ -244,3 +244,51 @@ class TestTheMissingList:
 
     def test_a_bill_from_before_has_nothing_expected(self, api_client, auth_headers, submitted_bill, test_user_entity):
         assert _missing(api_client, auth_headers).json() == []
+
+
+@pytest.mark.django_db
+class TestABillWithNoFileAtAll:
+    """From before the record (MBIREB-222813101226): past Draft with no file (the user, 2026-12-11)."""
+
+    @pytest.fixture
+    def fileless(self, draft_bill):
+        Bill.objects.filter(pk=draft_bill.pk).update(status=Bill.Status.SUBMITTED, reference="PR-0050")
+        draft_bill.refresh_from_db()
+        return draft_bill
+
+    def test_is_listed_and_goes_back_to_draft_and_stays_listed(
+        self, api_client, auth_headers, fileless, test_user_entity
+    ):
+        assert [b["reference"] for b in _missing(api_client, auth_headers).json()] == ["PR-0050"]
+        fileless.refresh_from_db()
+        assert fileless.status == Bill.Status.DRAFT
+        # a draft now, still without its file: still listed
+        assert [b["reference"] for b in _missing(api_client, auth_headers).json()] == ["PR-0050"]
+
+    def test_stops_once_a_file_is_uploaded(self, api_client, auth_headers, fileless, test_user_entity):
+        _missing(api_client, auth_headers)
+        _expect(api_client, auth_headers, fileless, "invoice.pdf")
+        with _s3():
+            assert _upload(api_client, auth_headers, fileless).status_code == 201
+        assert _missing(api_client, auth_headers).json() == []
+
+    def test_a_published_one_keeps_its_status(self, api_client, auth_headers, fileless, test_user_entity):
+        Bill.objects.filter(pk=fileless.pk).update(published=Bill.PublishStatus.PUBLISHED)
+        assert [b["reference"] for b in _missing(api_client, auth_headers).json()] == ["PR-0050"]
+        fileless.refresh_from_db()
+        assert fileless.status == Bill.Status.SUBMITTED
+
+    def test_a_paid_one_is_listed_and_keeps_its_status(self, api_client, auth_headers, fileless, test_user_entity):
+        Bill.objects.filter(pk=fileless.pk).update(status=Bill.Status.PAID)
+        assert [b["reference"] for b in _missing(api_client, auth_headers).json()] == ["PR-0050"]
+        fileless.refresh_from_db()
+        assert fileless.status == Bill.Status.PAID
+
+    def test_a_draft_never_submitted_may_have_no_file(self, api_client, auth_headers, draft_bill, test_user_entity):
+        assert _missing(api_client, auth_headers).json() == []
+
+    def test_a_deleted_file_does_not_count(self, api_client, auth_headers, fileless, test_user_entity):
+        from bills.models import Attachment
+
+        Attachment.objects.filter(pk=attach_invoice(fileless).attachment_id).update(is_deleted=True)
+        assert [b["reference"] for b in _missing(api_client, auth_headers).json()] == ["PR-0050"]

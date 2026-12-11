@@ -37,7 +37,9 @@ Published), `published`, `failed`.
   expected`, one `attachment_expected` entry each; re-sent files for ones still outstanding
   add nothing); each failed upload writes `attachment_upload_failed` and logs `Upload failed
   bill=… name=… error=<B2's error>`. A bill is missing attachments when fewer files uploaded
-  than expected (since its first expectation) and an upload failed or 2 minutes passed. Then a
+  than expected (since its first expectation) and an upload failed or 2 minutes passed - or it
+  has no file at all and is past Draft (or was sent back to it for this; one from before the
+  record, like MBIREB-222813101226; a draft never submitted may have no file). Then a
   submitted or returned bill not on Xero goes back to Draft (`status_changed`, "Back to draft:
   some attachments didn't upload"); published, partially paid and paid bills keep their status,
   and submit, re-submit and publish are refused ("Some attachments didn't upload. Upload them

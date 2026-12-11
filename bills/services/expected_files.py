@@ -11,6 +11,10 @@ uploaded than expected, and either an upload failed or the newest expectation is
 - a re-upload counts whatever it is called; recording a re-upload adds expectations only beyond
 what is still outstanding.
 
+A bill that is past Draft (not void) with **no file at all** is missing attachments too (the
+user, 2026-12-11) - one from before this record, like MBIREB-222813101226 - and stays so after it
+is moved back to Draft, until a file is uploaded. A draft never submitted may have no file.
+
 A bill missing attachments that is submitted or returned and not published to Xero goes back to
 Draft; a published, partially paid or paid bill keeps its status (Xero stays as it is), and
 submit and publish are refused until the files are back.
@@ -19,10 +23,10 @@ submit and publish are refused until the files are back.
 import logging
 from datetime import timedelta
 
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from bills.models import Audit, Bill
+from bills.models import Audit, Bill, BillAttachment
 from bills.services.audit_service import log_audit
 
 logger = logging.getLogger("minty-api")
@@ -64,6 +68,19 @@ def _is_missing(row, now) -> bool:
     )
 
 
+def _without_file(bills):
+    """Bills (not void) with no undeleted file that are past Draft, or were sent back to it."""
+    has_file = BillAttachment.objects.filter(bill=OuterRef("pk"), attachment__is_deleted=False)
+    sent_back = Audit.objects.filter(
+        bill=OuterRef("pk"), action=Audit.Action.STATUS_CHANGED, detail__startswith=BACK_TO_DRAFT
+    )
+    return (
+        bills.exclude(status=Bill.Status.VOID)
+        .filter(~Exists(has_file))
+        .filter(~Q(status=Bill.Status.DRAFT) | Exists(sent_back))
+    )
+
+
 def outstanding(bill: Bill) -> int:
     """Files expected and not (yet) uploaded, missing or still on their way."""
     row = _with_file_counts(Bill.objects.filter(pk=bill.pk)).get()
@@ -72,7 +89,7 @@ def outstanding(bill: Bill) -> int:
 
 def is_missing(bill: Bill) -> bool:
     row = _with_file_counts(Bill.objects.filter(pk=bill.pk)).get()
-    return _is_missing(row, timezone.now())
+    return _is_missing(row, timezone.now()) or _without_file(Bill.objects.filter(pk=bill.pk)).exists()
 
 
 def expect_files(bill: Bill, names: list[str], user_id: str) -> int:
@@ -107,15 +124,17 @@ def settle(bill: Bill) -> bool:
 
 
 def missing_for_entity(entity_id) -> list[Bill]:
-    """The entity's bills (not void) missing attachments, each settled first. One query to
-    find them; only the few found are settled."""
+    """The entity's bills (not void) missing attachments, each settled first. Two queries to
+    find them (files that didn't arrive; no file at all); only the few found are settled."""
     now = timezone.now()
-    rows = (
-        _with_file_counts(Bill.objects.filter(entity_id=entity_id).exclude(status=Bill.Status.VOID))
-        .filter(first_expected_at__isnull=False, expected__gt=F("uploaded"))
-        .order_by("created_at")
+    company = Bill.objects.filter(entity_id=entity_id)
+    rows = _with_file_counts(company.exclude(status=Bill.Status.VOID)).filter(
+        first_expected_at__isnull=False, expected__gt=F("uploaded")
     )
-    found = [row for row in rows if _is_missing(row, now)]
-    for bill in found:
+    found = {row.id: row for row in rows if _is_missing(row, now)}
+    for bill in _without_file(company):
+        found.setdefault(bill.id, bill)
+    ordered = sorted(found.values(), key=lambda b: b.created_at)
+    for bill in ordered:
         settle(bill)
-    return found
+    return ordered
