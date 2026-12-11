@@ -29,12 +29,13 @@ def get_audit_history(request, bill_id: str):
     bill = _get_bill_or_404(bill_id, request.entity_id)
     audits = list(Audit.objects.filter(bill=bill).order_by("-created_at"))
 
-    user_ids = {a.user_id for a in audits}
+    user_ids = {a.user_id for a in audits if a.user_id}
+    # Audit.user_id is a UUIDField: key by str on both sides, or no name is ever found ("System").
     users = {str(u.id): u for u in User.objects.filter(id__in=user_ids)}
 
     result = []
     for a in audits:
-        user = users.get(a.user_id)
+        user = users.get(str(a.user_id)) if a.user_id else None
         if user:
             first = user.first_name or ""
             last = user.last_name or ""

@@ -73,8 +73,9 @@ def _same_supplier_bill_ids(bill: Bill) -> list[str]:
     return [str(pk) for pk in qs.values_list("id", flat=True)]
 
 
-def _resolve_user_name(user_id: str, users: dict) -> str:
-    user = users.get(user_id)
+def _resolve_user_name(user_id, users: dict) -> str:
+    # created_by is a UUIDField (uuid.UUID); users is keyed by str(id).
+    user = users.get(str(user_id)) if user_id else None
     if not user:
         return ""
     first = user.first_name or ""

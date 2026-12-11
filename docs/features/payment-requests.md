@@ -109,6 +109,10 @@ Tests: `bills/tests/test_bill_csv.py`.
 submitted / status changed / marked paid / voided / published to Xero / attachment
 uploaded or deleted / payment created, updated, deleted; `GET /api/bills/{id}/audit`
 returns them and the frontend's Activity history renders them (`bills/api_audit.py`).
+Each entry carries the actor's `user_name`/`user_email`; the web shows "System" only when
+`user_id` is empty. `user_id` (and `Payment.created_by`) are UUID fields, so name lookups key
+by `str(id)` - until 2026-12-11 they didn't, and every entry showed "System"
+(`bills/tests/test_audit_history.py`).
 
 ## Tests
 
