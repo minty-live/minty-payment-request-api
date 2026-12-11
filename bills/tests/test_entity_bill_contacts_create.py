@@ -407,7 +407,7 @@ class TestEntityBillContactsCreate:
 class TestADeletedSupplierComesBack:
     """Owner, 2026-11-12: a supplier the company deleted, added again, is that one brought back - never
     a second one. Minty never restores anything in the customer's Xero (owner's decisions doc C4,
-    2026-11-19): if Xero still has it archived, publish asks."""
+    2026-11-19): if Xero still has it archived, publish refuses (the user, 2026-12-11)."""
 
     def _connected(self, test_entity, test_user):
         test_entity.status = "connected"

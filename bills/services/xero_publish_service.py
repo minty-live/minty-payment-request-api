@@ -164,10 +164,16 @@ def publish_bill_to_xero(bill_id: str, entity_id: str, user_id: str, access_toke
     # ContactID. Put it in Xero first: Xero's contact of that name, else a new one.
     linked = XeroContactSync.objects.filter(id=bill.contact_id).first() if bill.contact_id else None
     if linked is not None and not linked.xero_contact_id:
-        from bills.services.contact_service import take_xero_name, xero_contact_for
+        from bills.services.contact_service import (
+            ContactArchivedInXero,
+            take_xero_name,
+            xero_contact_for,
+        )
 
         try:
-            contact_id, xero_name = xero_contact_for(entity, access_token, linked.name)
+            contact_id, xero_name = xero_contact_for(entity, access_token, linked.name, publishing=linked)
+        except ContactArchivedInXero:
+            raise  # Xero's contact of the name is archived: refused as it is (the user, 2026-12-11)
         except BillValidationError as refused:
             raise BillValidationError(
                 f"{linked.name} isn't in Xero yet, and Xero didn't take it: {refused}"

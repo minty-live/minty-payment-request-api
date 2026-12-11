@@ -626,3 +626,33 @@ class TestASupplierMadeOfflineGoesToXeroFirst:
         ):
             publish_bill_to_xero(str(bill.id), fall_entity.id, FAKE_USER_ID, FAKE_ACCESS_TOKEN)
         mock_put.assert_not_called()
+
+    def test_xeros_only_contact_of_that_name_archived_stops_the_publish(
+        self, fall_entity, fall_user, fall_user_entity
+    ):
+        """The user, 2026-12-11: Xero's contact of the name is archived - never a second one made there
+        (Xero refuses the name), never restored: the publish is refused with the archived sentence and
+        nothing is written to Xero."""
+        from bills.services.contact_service import ContactArchivedInXero
+
+        row = XeroContactSync.objects.create(entity_id=fall_entity.id, name="Kee Wah", source="user")
+        bill = self._bill(fall_entity, fall_user, row)
+        archived = MagicMock(status_code=200)
+        archived.json.return_value = {"Contacts": [{"ContactID": "x-kee", "Name": "Kee Wah",
+                                                    "ContactStatus": "ARCHIVED"}]}
+        with (
+            patch("bills.services.contact_service.requests.get", return_value=archived),
+            patch("bills.services.contact_service.requests.post") as mock_post,
+            patch(_PUT_PATH) as mock_put,
+            pytest.raises(ContactArchivedInXero) as refused,
+        ):
+            publish_bill_to_xero(str(bill.id), fall_entity.id, FAKE_USER_ID, FAKE_ACCESS_TOKEN)
+        assert str(refused.value) == ("Kee Wah is archived in Xero, so this wasn't published. Restore it in Xero, "
+                                      "or pick another contact, then publish again.")
+        assert refused.value.contact == {"id": str(row.id), "name": "Kee Wah"}
+        mock_post.assert_not_called()
+        mock_put.assert_not_called()
+        row.refresh_from_db()
+        assert row.xero_contact_id is None
+        bill.refresh_from_db()
+        assert bill.published != Bill.PublishStatus.PUBLISHED

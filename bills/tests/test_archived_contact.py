@@ -1,9 +1,9 @@
-"""An archived supplier met at publish (the owner, 2026-12-02 - replaces the decisions doc's C4
-question): the publish restores it and goes on. Archived in Minty: the row is active again. Archived
-in Xero: Minty sets it ACTIVE in Xero (``POST /Contacts/{id}`` with ``ContactStatus``); one Xero
-merged into another still follows it. The answer lists what was restored (``restored_contacts``).
-A name another active supplier now has, or Xero refusing, stops the publish (409) with nothing sent;
-Xero not answering is 503. The C4 map-now endpoints are gone."""
+"""An archived supplier met at publish. Archived in Minty only (the owner, 2026-12-02): the row is
+active again and the publish goes on; the answer lists it (``restored_contacts``). Archived in Xero
+(the user, 2026-12-11 - replaces the owner's 2026-12-02 "publish restores it in Xero"): the publish
+is refused, 409 ``contact_archived`` with the sentence and the supplier, nothing sent and Xero not
+written. One Xero merged into another still follows it. A name another active supplier now has stops
+the publish (409) with nothing sent; Xero not answering is 503. The C4 map-now endpoints are gone."""
 
 from __future__ import annotations
 
@@ -44,32 +44,37 @@ def _sent(draft_bill):
                  side_effect=lambda **k: {"bill": Bill.objects.get(id=draft_bill.id), "sync_id": None})
 
 
+ARCHIVED_IN_XERO = ("Acme Ltd is archived in Xero, so this wasn't published. Restore it in Xero, or pick another "
+                    "contact, then publish again.")
+
+
 @pytest.mark.django_db
-def test_a_supplier_archived_in_xero_is_restored_there_and_the_publish_goes_on(
-    api_client, auth_headers, test_user_entity, draft_bill, live
+@pytest.mark.parametrize("in_minty", ["active", "archived"])
+def test_a_supplier_archived_in_xero_stops_the_publish_and_xero_is_not_written(
+    api_client, auth_headers, test_user_entity, draft_bill, live, in_minty
 ):
-    acme = _supplier(live)
+    acme = _supplier(live, record_status=in_minty)
     copy = XeroContact.objects.create(entity_id=live.id, xero_org_id=ORG, xero_guid="cid-acme", name="Acme Ltd",
                                       status="ARCHIVED")
     Bill.objects.filter(id=draft_bill.id).update(contact_id=acme.id)
     archived = _xero_says({"ContactID": "cid-acme", "ContactStatus": "ARCHIVED"})
-    restored = _xero_says({"ContactID": "cid-acme", "ContactStatus": "ACTIVE"})
     with (
         patch("bills.api.resolve_xero_access_token_for_entity", return_value="tok"),
         patch("bills.services.contact_service.requests.get", return_value=archived),
-        patch("bills.services.contact_service.requests.post", return_value=restored) as post,
-        _sent(draft_bill) as sent,
+        patch("bills.services.contact_service.requests.post", side_effect=AssertionError("Xero written")),
+        patch("bills.api.publish_bill_to_xero", side_effect=AssertionError("sent")),
     ):
         resp = _publish(api_client, auth_headers, draft_bill)
 
-    assert resp.status_code == 200, resp.content
-    assert resp.json()["restored_contacts"] == [{"id": str(acme.id), "name": "Acme Ltd"}]
-    url, kwargs = post.call_args.args[0], post.call_args.kwargs
-    assert url.endswith("/Contacts/cid-acme")
-    assert kwargs["json"] == {"Contacts": [{"ContactID": "cid-acme", "ContactStatus": "ACTIVE"}]}
-    sent.assert_called_once()
+    assert resp.status_code == 409, resp.content
+    assert resp.json() == {"detail": ARCHIVED_IN_XERO, "code": "contact_archived",
+                           "contact": {"id": str(acme.id), "name": "Acme Ltd"}}
     copy.refresh_from_db()
-    assert copy.status == "ACTIVE"
+    assert copy.status == "ARCHIVED"
+    acme.refresh_from_db()
+    assert acme.record_status == in_minty, "nothing changes in Minty"
+    draft_bill.refresh_from_db()
+    assert draft_bill.published != Bill.PublishStatus.PUBLISHED
 
 
 @pytest.mark.django_db
@@ -135,29 +140,6 @@ def test_an_archived_supplier_whose_name_another_has_stops_the_publish(
                                      "Merge them in Settings, then publish."}
     acme.refresh_from_db()
     assert acme.record_status == "archived"
-
-
-@pytest.mark.django_db
-def test_xero_refusing_the_restore_stops_the_publish_with_its_reason(
-    api_client, auth_headers, test_user_entity, draft_bill, live
-):
-    acme = _supplier(live, record_status="archived")
-    Bill.objects.filter(id=draft_bill.id).update(contact_id=acme.id)
-    archived = _xero_says({"ContactID": "cid-acme", "ContactStatus": "ARCHIVED"})
-    refused = MagicMock(status_code=400)
-    refused.json.return_value = {"Elements": [{"ValidationErrors": [{"Message": "Contact can't be restored."}]}]}
-    with (
-        patch("bills.api.resolve_xero_access_token_for_entity", return_value="tok"),
-        patch("bills.services.contact_service.requests.get", return_value=archived),
-        patch("bills.services.contact_service.requests.post", return_value=refused),
-        patch("bills.api.publish_bill_to_xero", side_effect=AssertionError("sent")),
-    ):
-        resp = _publish(api_client, auth_headers, draft_bill)
-
-    assert resp.status_code == 409, resp.content
-    assert resp.json()["detail"] == "Acme Ltd is archived in Xero, and Xero didn't restore it: Contact can't be restored."
-    acme.refresh_from_db()
-    assert acme.record_status == "archived", "nothing changes in Minty when Xero refuses"
 
 
 @pytest.mark.django_db

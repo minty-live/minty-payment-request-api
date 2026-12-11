@@ -521,9 +521,10 @@ def publish_bill_endpoint(request, bill_id: str):
         request.entity_id,
         str(request.auth_user.id),
     )
-    # An archived supplier is restored and the publish goes on (the owner, 2026-12-02 - replaces the
-    # decisions doc's C4 question): archived in Minty, active again; archived in Xero, ACTIVE there;
-    # merged in Xero, it follows the kept one. A name clash or Xero refusing: 409, nothing sent.
+    # An archived supplier met at publish: archived in Minty only, active again and the publish goes
+    # on (the owner, 2026-12-02 - replaces the decisions doc's C4 question); merged in Xero, it follows
+    # the kept one. Archived in Xero (the user, 2026-12-11): ContactArchivedInXero, 409
+    # ``contact_archived`` (core/exceptions.py), nothing sent; a name clash: 409, nothing sent.
     from bills.services.contact_service import (
         ContactRestoreRefused,
         XeroUnreachable,

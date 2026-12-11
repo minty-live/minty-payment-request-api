@@ -134,6 +134,16 @@ def register_exception_handlers(api):
         # DUP1 (owner's decisions doc, 2026-11-19): asked, not refused - the app offers "save anyway"
         return api.create_response(request, {"detail": str(exc), "duplicates": exc.found}, status=409)
 
+    from bills.services.contact_service import CONTACT_ARCHIVED_CODE, ContactArchivedInXero
+
+    @api.exception_handler(ContactArchivedInXero)
+    def on_contact_archived(request, exc):
+        # the user, 2026-12-11: the bill's supplier is archived in Xero - nothing was sent; the app
+        # shows its one-button dialog on the code
+        return api.create_response(
+            request, {"detail": str(exc), "code": CONTACT_ARCHIVED_CODE, "contact": exc.contact}, status=409
+        )
+
     @api.exception_handler(BillValidationError)
     def on_validation(request, exc):
         logger.warning("Validation error: %s", str(exc))
