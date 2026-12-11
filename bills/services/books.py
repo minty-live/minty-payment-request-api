@@ -23,9 +23,10 @@ HOLDING_MATCHES = ("first", "new_accounts", "new_org")
 #: archived it. (Suppliers aren't held: the publish re-creates one Xero doesn't know, as it always has.)
 STALE_ACCOUNT = ("{name} ({code}) isn't matched to your Xero organisation. Match it in Settings, under "
                  "Integration, then publish again.")
-#: The owner's decisions doc A3 (2026-11-19): an account Xero archived or removed is mapped again.
-ARCHIVED_ACCOUNT = ("{name} ({code}) is archived in Xero. Please check it in Xero, then map this account to the one "
-                    "you want to use (Settings, under General), and publish again.")
+#: An account Xero archived or removed (A3, 2026-11-19), one line each, then ``UPDATE_CODE`` once on the next
+#: line (the user's wording, 2026-12-11; replaces A3's "is archived in Xero. Please check it...").
+ARCHIVED_ACCOUNT = "{code} - {name} account code does not exist."
+UPDATE_CODE = "Please update account code to publish."
 #: Asking Xero about an archived account holds the Publish click: short.
 ACCOUNT_TIMEOUT = (5, 15)
 
@@ -129,15 +130,21 @@ def stale_matches(entity_id, org, bill, token: Callable[[], str | None] | None =
             .exclude(status="ACTIVE").values_list("id", flat=True))
     copies = dict(XeroAccount.objects.filter(entity_id=entity_id, xero_org_id=org)
                   .values_list("xero_guid", "status"))
-    out = []
+    out, archived = [], []
     for account in sorted(AccountInfo.objects.filter(id__in=account_ids), key=lambda a: (a.xero_code or "", a.name)):
         named = {"name": account.name, "code": account.xero_code or account.code or "-"}
         if not account.xero_account_id or (copies and account.xero_account_id not in copies):
             out.append(STALE_ACCOUNT.format(**named))
         elif copies and copies[account.xero_account_id] != "ACTIVE" and not (
                 token and _restored_in_xero(entity_id, org, token, account)):
-            out.append(ARCHIVED_ACCOUNT.format(**named))
+            archived.append(ARCHIVED_ACCOUNT.format(**named))
+    if archived:
+        out.append(_archived_sentence(archived))
     return out
+
+
+def _archived_sentence(lines: list[str]) -> str:
+    return "\n".join(lines + [UPDATE_CODE])
 
 
 #: Xero refusing a line's account (its words): "Account code '461' has been archived, or has been deleted."
@@ -148,7 +155,7 @@ def refused_accounts(entity_id, org, bill, error: str, access_token: str) -> str
     """Xero refused the invoice over account codes that left Xero after Minty's last sync, which
     ``stale_matches`` reads (Rebecca Company Limited, 2026-12-11): ask Xero about each such account,
     write its answer into Minty's copy (so the next publish is held before Xero), start accounts-api's
-    full sync, and answer A3's sentence for each - or None when Xero refused no account Minty knows."""
+    full sync, and answer ``ARCHIVED_ACCOUNT`` for each, then ``UPDATE_CODE`` - or None when Xero refused no account Minty knows."""
     codes = {c.strip() for c in _REFUSED_CODE.findall(error or "") if c.strip()}
     if not codes:
         return None
@@ -175,7 +182,7 @@ def refused_accounts(entity_id, org, bill, error: str, access_token: str) -> str
     for account in sorted(accounts.values(), key=lambda a: (a.xero_code or "", a.name)):
         _refresh_copy(entity_id, org, access_token, account)
         out.append(ARCHIVED_ACCOUNT.format(name=account.name, code=account.xero_code or account.code or "-"))
-    return "\n".join(out)
+    return _archived_sentence(out)
 
 
 def _refresh_copy(entity_id, org: str, access_token: str, account: AccountInfo) -> None:

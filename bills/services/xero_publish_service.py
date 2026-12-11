@@ -472,7 +472,7 @@ def _rejected(prefix: str, error: str) -> str:
 
 def _refused(bill: Bill, entity: Entity, access_token: str, prefix: str, error: str) -> str:
     """``_rejected``, except Xero refusing an account Minty's copy still held as active (2026-12-11):
-    that account is refreshed and the sentence is A3's (``books.refused_accounts``)."""
+    that account is refreshed and the sentence is Minty's (``books.refused_accounts``)."""
     from bills.services import books
 
     return (books.refused_accounts(entity.id, entity.xero_org_id, bill, error, access_token)

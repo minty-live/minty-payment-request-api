@@ -1517,11 +1517,10 @@ def test_xero_refusing_the_currency_says_what_to_change(authorised_bill, xero_en
 # pre-publish check (books.stale_matches, which reads Minty's copy of the chart) let the bill go and
 # Xero refused it in its own words. Now Xero is asked about the refused account, Minty's copy takes
 # its answer (so the next publish is held before Xero), accounts-api's full sync is started, and the
-# refusal is A3's sentence.
+# refusal is Minty's sentence (the user's wording, 2026-12-11).
 
 _REFUSED_461 = "Account code '461' has been archived, or has been deleted. Each line item must reference a valid account."
-_A3_461 = ("Printing & Stationery (461) is archived in Xero. Please check it in Xero, then map this account to the "
-           "one you want to use (Settings, under General), and publish again.")
+_A3_461 = "461 - Printing & Stationery account code does not exist.\nPlease update account code to publish."
 
 
 def _xero_refuses(message=_REFUSED_461):

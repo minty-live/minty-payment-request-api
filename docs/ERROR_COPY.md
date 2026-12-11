@@ -72,8 +72,11 @@ currency, so both point at the company's currency in Minty - `CURRENCY_MISMATCH`
 USD for Acme Ltd, but this entity uses HKD in Minty, so nothing was sent. Disconnect Xero in
 Settings, change the entity's currency to USD, then connect again.") before anything is sent,
 and `XERO_CURRENCY` for a refusal Xero itself gives (`_rejected`). Xero refusing an account code
-("Account code '461' has been archived, or has been deleted") answers A3's `ARCHIVED_ACCOUNT` for
-each account Minty holds with that code (`_refused` -> `books.refused_accounts`, 2026-12-11); every
+("Account code '461' has been archived, or has been deleted") answers Minty's own sentence for each
+account Minty holds with that code (`_refused` -> `books.refused_accounts`, 2026-12-11) - the same
+one the pre-publish check gives (`ARCHIVED_ACCOUNT` per account, then `UPDATE_CODE` on the next
+line, the user's wording 2026-12-11): "461 - Printing & Stationery account code does not exist.
+<new line> Please update account code to publish."; every
 other refusal keeps "Xero rejected the invoice: <Xero's words>".
 
 Some tests assert on this copy (`test_xero_publish.py`,

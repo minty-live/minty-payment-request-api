@@ -101,7 +101,7 @@ in Xero and caches it.
     publish."; Xero doesn't answer -> 503.
 - The C4 map-now endpoints (`GET /entity-bill-contacts/xero/`, `POST /entity-bill-contacts/{id}/xero-link/`)
   and the 409 `archived_contacts` are gone (2026-12-02).
-- A3: `books.stale_matches` uses the doc's sentence, and a line saved by code alone after its account left
+- A3: `books.stale_matches` refuses an account archived or removed in Xero, and a line saved by code alone after its account left
   Xero (no `account_id`) is held too.
 - **An account that left Xero after the last sync (2026-12-11, Rebecca Company Limited's 461):**
   `stale_matches` reads Minty's copy (`xero_account`), which changes only when accounts-api's sync runs,
@@ -111,7 +111,10 @@ in Xero and caches it.
   asks Xero `GET /Accounts/{id}` for each account the bill holds with the refused code (the line's
   account, else the company's oldest with that Xero code) and writes Xero's status into the copy (404 =
   DELETED; ACTIVE or no answer leaves it to the sync, logged), so the next publish is held before Xero.
-  The 422 is the A3 sentence per account; a code Minty doesn't hold keeps Xero's words. Tests:
+  The 422 is the same sentence as the pre-publish check's (the user's wording, 2026-12-11; was A3's
+  "is archived in Xero. Please check it in Xero, then map..."): "<code> - <name> account code does not
+  exist." per account, then on the next line "Please update account code to publish."; a code Minty
+  doesn't hold keeps Xero's words. The web's toast shows line breaks as spaces. Tests:
   `test_xero_publish.py` (AN ACCOUNT XERO REFUSES).
 - One contact list (C3): the picker's live Xero list leaves out a contact Minty deleted or merged away
   (`get_entity_bill_contacts`); Minty-made suppliers are appended as before. A bill already on an
