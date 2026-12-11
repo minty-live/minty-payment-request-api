@@ -245,8 +245,9 @@ class TestUpdateBill:
         assert resp.json()["contact"] == "Updated Vendor"
 
     def test_update_status(
-        self, api_client, auth_headers, draft_bill, test_user_entity
+        self, api_client, auth_headers, draft_bill_with_attachment, test_user_entity
     ):
+        draft_bill = draft_bill_with_attachment
         resp = api_client.put(
             f"/api/v1/bills/{draft_bill.id}",
             data=json.dumps(

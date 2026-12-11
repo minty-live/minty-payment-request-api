@@ -27,4 +27,7 @@ EXPOSE 8020
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # Shell form so the host-injected PORT is honoured; exec keeps gunicorn as the signal target.
-CMD exec gunicorn -w 4 -b "0.0.0.0:${PORT:-8020}" config.wsgi:application
+# --timeout 120 (the user, 2026-12-11; the same as petty-cash-api): an upload compresses a photo
+# and sends it to B2 (minty_shared.storage: three tries within 51 s). The default 30 s killed a
+# worker mid-upload on 2026-12-10 and a payment request was left submitted without its file.
+CMD exec gunicorn -w 4 --timeout 120 -b "0.0.0.0:${PORT:-8020}" config.wsgi:application

@@ -11,6 +11,7 @@ from bills.models import Audit, Bill, BillLineItem
 from bills.services import chart_view
 from bills.services.audit_service import log_audit
 from bills.services.bill_reference_generator import generate_unique_bill_reference
+from bills.services.expected_files import MISSING, outstanding
 from bills.services.payment_service import sync_bill_status_from_payments
 from core.entity_currency import entity_currency, entity_currency_code, require_entity_currency_code
 from core.exceptions import BillValidationError
@@ -154,38 +155,38 @@ def take_reader_contact(entity_id, data, user_id: str) -> None:
     data.contact = row["name"]
 
 
-def validate_for_submission(data, bill=None):
+#: A payment request is never "Payment Requested" without its invoice file (the user, 2026-12-11):
+#: the web saves a draft, uploads, then submits; every move to submitted checks it.
+NEEDS_FILE = "Add the invoice attachment before you submit this payment request."
+
+
+def has_invoice_file(bill: Bill) -> bool:
+    """At least one of the bill's files is still there (a deleted one doesn't count)."""
+    return bill.bill_attachments.filter(attachment__is_deleted=False).exists()
+
+
+def validate_for_submission(data, bill: Bill):
     errors = []
-    contact = getattr(data, "contact", None) or (bill.contact if bill else None)
-    if not contact:
+    if not (getattr(data, "contact", None) or bill.contact):
         errors.append("Contact is required.")
 
     amount = getattr(data, "amount", None)
-    if amount is None and bill:
+    if amount is None:
         amount = bill.amount
     if amount is None or amount <= 0:
         errors.append("Amount must be greater than zero.")
 
-    invoice_date = getattr(data, "invoice_date", None) or (
-        bill.invoice_date if bill else None
-    )
-    if not invoice_date:
+    if not (getattr(data, "invoice_date", None) or bill.invoice_date):
         errors.append("Invoice date is required.")
 
-    due_date = getattr(data, "due_date", None) or (bill.due_date if bill else None)
-    if not due_date:
+    if not (getattr(data, "due_date", None) or bill.due_date):
         errors.append("Due date is required.")
 
-    has_line_items = bool(getattr(data, "line_items", None))
-    if not has_line_items and bill:
-        has_line_items = bill.line_items.exists()
-
-    has_attachments = False
-    if bill:
-        has_attachments = bill.bill_attachments.exists()
-
-    if not has_line_items and not has_attachments:
-        errors.append("At least one attachment or line item is required.")
+    if not has_invoice_file(bill):
+        errors.append(NEEDS_FILE)
+    elif outstanding(bill):
+        # files a save expected that haven't arrived (the user, 2026-12-11)
+        errors.append(MISSING)
 
     if errors:
         raise BillValidationError("; ".join(errors))
@@ -454,51 +455,6 @@ def create_bill(data, user_id: str, entity_id: str) -> Bill:
 
         log_audit(bill, Audit.Action.CREATED, user_id, "Bill created")
         logger.info("Bill created id=%s entity=%s", bill.id, entity_id)
-    return bill
-
-
-def submit_bill(data, user_id: str, entity_id: str) -> Bill:
-    validate_for_submission(data)
-    take_reader_contact(entity_id, data, user_id)
-    ask_about_duplicates(entity_id, data)
-    currency_code = require_entity_currency_code(entity_id)
-    exchange = _exchange(data, entity_id, data.amount)
-    ref = _final_reference_for_create(
-        entity_id, user_id, getattr(data, "reference", None)
-    )
-    with transaction.atomic():
-        bill = Bill.objects.create(
-            entity_id=entity_id,
-            contact=data.contact,
-            xero_contact_id=data.xero_contact_id,
-            description=data.description,
-            amount=data.amount,
-            due_date=data.due_date,
-            invoice_date=data.invoice_date,
-            reference=ref,
-            currency_code=currency_code,
-            xero_account_code=getattr(data, "xero_account_code", "") or "",
-            uploaded_by=user_id,
-            status=Bill.Status.SUBMITTED,
-            **(exchange or {}),
-        )
-
-        for idx, item in enumerate(data.line_items):
-            BillLineItem.objects.create(
-                bill=bill,
-                description=item.description,
-                quantity=item.quantity,
-                unit_amount=item.unit_amount,
-                line_amount=item.line_amount,
-                account_code=item.account_code,
-                account_name=item.account_name,
-                tax_type=item.tax_type,
-                sort_order=item.sort_order or idx,
-                note=item.note,
-            )
-
-        log_audit(bill, Audit.Action.SUBMITTED, user_id, "Bill created and submitted")
-        logger.info("Bill submitted id=%s entity=%s", bill.id, entity_id)
     return bill
 
 

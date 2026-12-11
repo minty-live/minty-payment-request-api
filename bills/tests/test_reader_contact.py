@@ -38,7 +38,7 @@ def _post(api_client, auth_headers, path, body):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("path", ["draft/", "", "submit/"], ids=["draft", "create", "submit"])
+@pytest.mark.parametrize("path", ["draft/", ""], ids=["draft", "create"])
 def test_a_read_supplier_is_added_with_the_bill_offline(api_client, auth_headers, test_user_entity, test_entity,
                                                         path):
     resp = _post(api_client, auth_headers, path, _body(_token(test_entity.id)))
@@ -109,9 +109,14 @@ def test_a_bad_reader_token_is_a_422_and_nothing_is_saved(api_client, auth_heade
 
 
 @pytest.mark.django_db
-def test_a_submit_refused_for_another_reason_adds_no_supplier(api_client, auth_headers, test_user_entity,
+def test_a_submit_refused_for_another_reason_adds_no_supplier(api_client, auth_headers, test_user, test_user_entity,
                                                               test_entity):
-    resp = _post(api_client, auth_headers, "submit/", _body(_token(test_entity.id), amount="0"))
+    # a draft moved to submitted (POST /bills/submit/ is gone since 2026-12-11)
+    bill = Bill.objects.create(entity_id=test_entity.id, contact="", amount="10.00", status="draft",
+                               uploaded_by=test_user.id)
+    resp = api_client.put(f"/api/v1/bills/{bill.id}",
+                          data={**_body(_token(test_entity.id), amount="0"), "status": "submitted"},
+                          content_type="application/json", **auth_headers)
 
     assert resp.status_code == 422
     assert not XeroContactSync.objects.exists()

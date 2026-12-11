@@ -45,11 +45,14 @@ Tests: `bills/tests/test_heic_attachments.py` (fixture `bills/tests/fixtures/tin
 
 ## What Confirm needs
 
-The dialog requires at least one attachment and uploads it right after the bill is created,
-so the API cannot require one at submit (it accepts a line item or an attachment); it is
-**publishing** that refuses a bill with no undeleted attachment (`publish_bill_to_xero`,
-owner 2026-10-27). If an upload fails after submit the dialog says so ("…sent, but X
-didn't upload") and the request stays submitted without it. The API
+Since 2026-12-11 the API requires an undeleted attachment for the move to submitted
+(`has_invoice_file` in `bill_service.validate_for_submission`, and `return` `returned`), so
+Confirm saves a draft, uploads the files, then PUTs `status=submitted`; a failed upload
+leaves the draft unsubmitted. `delete_attachment` refuses the last file of a bill that is not
+a draft. Publishing still refuses a bill with no undeleted attachment (`publish_bill_to_xero`,
+owner 2026-10-27). A file whose download link can't be made is logged ("Download link failed
+attachment=… key=…") and served with an empty `download_url`; the web shows it as "couldn't
+load". The API
 tests cover the upload with the storage stubbed (`bills/tests/test_attachment.py`,
 `test_attachment_types.py`, `test_payment_attachment_upload.py`). Against a real bucket
 the browser does it in `minty-payment-request-web/e2e/04_xero_publish.spec.ts` (`E2E_XERO=1`).

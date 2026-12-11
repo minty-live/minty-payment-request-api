@@ -4,7 +4,8 @@ from typing import Annotated
 from uuid import UUID
 
 from ninja import Schema
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, StringConstraints
+from pydantic import Field as PydanticField
 
 #: An id on the wire is text. The columns are uuid since C8, and Django hands back
 #: ``uuid.UUID`` - which pydantic will not coerce to ``str`` on its own; this does.
@@ -22,6 +23,21 @@ class MessageOut(Schema):
 
 class ErrorOut(Schema):
     detail: str
+
+
+class ExpectedFilesIn(Schema):
+    """The files a save is about to upload, by name (bills/services/expected_files.py)."""
+
+    names: list[Annotated[str, StringConstraints(min_length=1, max_length=255)]] = PydanticField(
+        min_length=1, max_length=20
+    )
+
+
+class MissingAttachmentsOut(Schema):
+    """A bill missing attachments, for the pop-up: its id and Payment No."""
+
+    id: IdStr
+    reference: str
 
 
 class DuplicateBillOut(Schema):

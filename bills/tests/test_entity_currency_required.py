@@ -55,7 +55,7 @@ class TestEntityCurrencyRequired:
         assert resp.json()["currency_code"] == "HKD"
 
     @pytest.mark.parametrize(
-        "path", ["/api/v1/bills/", "/api/v1/bills/draft/", "/api/v1/bills/submit/"]
+        "path", ["/api/v1/bills/", "/api/v1/bills/draft/"]
     )
     def test_create_refused_when_entity_has_no_currency(
         self, api_client, auth_headers, test_user_entity, no_currency, path

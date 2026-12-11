@@ -22,13 +22,30 @@ Published), `published`, `failed`.
 
 - **Draft** — `POST /api/bills/draft/` and `PUT /api/bills/{id}/draft` save without
   validation (anything may be missing).
-- **Submit** — `POST /api/bills/submit/` (create-and-submit) or `POST /api/bills/` runs
-  `validate_for_submission`: a contact, an amount above zero, an invoice date and a due date
-  are required, plus a line item **or** an attachment; the errors come back together (422)
-  in the words the dialog shows. The dialog demands an attachment, but it uploads the files
-  *after* the bill exists, so submit cannot insist - **publish** does: a bill with no
-  (undeleted) attachment is refused, "Add the invoice attachment to publish this payment
-  request." (owner, 2026-10-27).
+- **Submit** — `PUT /api/bills/{id}` with `status=submitted` on a draft (or `POST
+  /api/bills/{id}/return` `returned` on a returned bill) runs `validate_for_submission`: a
+  contact, an amount above zero, an invoice date, a due date **and at least one undeleted
+  attachment** are required; the errors come back together (422) in the words the dialog
+  shows ("Add the invoice attachment before you submit this payment request."). So a request
+  is saved as a draft, its files uploaded, and only then submitted (2026-12-11, after
+  MBIREB-222813101226 went in with no file when its upload hit the worker time limit).
+  `POST /api/bills/submit/` (create-and-submit) is retired - it could never carry a file. The
+  last file of a request that is not a draft cannot be deleted ("I need at least one
+  attachment on a payment, so this one has to stay."). **Files that didn't upload** (the
+  user, 2026-12-11; `bills/services/expected_files.py`, kept in `bill_audit` - no schema
+  change): before uploading, the web records each file (`POST /api/bills/{id}/attachments/
+  expected`, one `attachment_expected` entry each; re-sent files for ones still outstanding
+  add nothing); each failed upload writes `attachment_upload_failed` and logs `Upload failed
+  bill=… name=… error=<B2's error>`. A bill is missing attachments when fewer files uploaded
+  than expected (since its first expectation) and an upload failed or 2 minutes passed. Then a
+  submitted or returned bill not on Xero goes back to Draft (`status_changed`, "Back to draft:
+  some attachments didn't upload"); published, partially paid and paid bills keep their status,
+  and submit, re-submit and publish are refused ("Some attachments didn't upload. Upload them
+  again, then try once more.") until enough files upload again. `POST /api/bills/
+  attachments-missing/` lists the company's such bills (`{id, reference}`) for the web's
+  pop-up, settling each first (a POST because of that). Publish still refuses a bill with no
+  attachment (owner, 2026-10-27); a submitted bill from before the rule with no file can be
+  edited and given one.
 - **Find by Payment No.** — `GET /api/bills/by-reference/{reference}` (2026-10-05): the company's bill
   with that reference, trimmed and case-insensitive; a reference is unique only among bills that
   are not void, so a live bill wins over a void one, then the newest. The web app's details address

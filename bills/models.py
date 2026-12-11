@@ -296,6 +296,10 @@ class BillAudit(models.Model):
         PUBLISHED_TO_XERO = "published_to_xero", "Published to Xero"
         ATTACHMENT_UPLOADED = "attachment_uploaded", "Attachment Uploaded"
         ATTACHMENT_DELETED = "attachment_deleted", "Attachment Deleted"
+        # one per file a save is about to upload, and one per upload that failed (2026-12-11,
+        # bills/services/expected_files.py; free text in bill_audit.action, no schema change)
+        ATTACHMENT_EXPECTED = "attachment_expected", "Attachment Expected"
+        ATTACHMENT_UPLOAD_FAILED = "attachment_upload_failed", "Attachment Upload Failed"
         PAYMENT_CREATED = "payment_created", "Payment Created"
         PAYMENT_UPDATED = "payment_updated", "Payment Updated"
         PAYMENT_DELETED = "payment_deleted", "Payment Deleted"

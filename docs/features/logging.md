@@ -28,6 +28,14 @@ Both also go to stderr, which is what Render keeps.
   `with logctx.log_step("area.action"):` or `@logctx.log_step(...)`. `bills/services/xero_publish_service.py` names `xero.publish_bill`, `xero.upload_attachments` and `xero.upload_bankslip`.
 - **Calls to Flask** send the trace (`logctx.outgoing_headers()`), so Flask's lines for the same
   request share it: `bills/services/xero_sync.py` (accounts-api's Xero sync) and `bills/services/xero_token_service.py` (Flask's token service). Calls to Xero and Stripe never do.
+- **Every upload** (`attachment_service._upload_file_to_s3`, bills and payments) logs
+  `Upload started name=… type=… bytes=…` first and `Upload stored key=… bytes_in=…
+  bytes_stored=… prepare_ms=… store_ms=…` after (2026-12-11): a request killed by the worker
+  time limit then still shows what it was sending. The worker limit is gunicorn's
+  `--timeout 120` (Dockerfile); B2 calls give up well inside it (minty-shared v0.35: 5 s
+  connect, 20 s read, no hidden retries, so `put_file`'s 3 tries end within about 78 s).
+- **A failed upload** logs `Upload failed bill=… name=… error=<type>: <B2's error>` at ERROR
+  (`expected_files.record_upload_failure`), after minty-shared's own retry lines.
 - **The background bankslip upload** starts its thread through `logctx.carry_context`, so its lines keep the request's trace, user and company.
 - **Context is cleared** at the end of each request (`logctx.reset()`), so a reused worker never
   prints the previous caller.

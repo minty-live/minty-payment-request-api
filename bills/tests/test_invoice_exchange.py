@@ -125,7 +125,7 @@ class TestTheSavedBill:
         resp = _post(api_client, auth_headers, "/api/v1/bills/draft/", {"contact": "Vendor", "amount": "96.82"})
         assert set(_kept(resp.json()["id"]).values()) == {None}
 
-    @pytest.mark.parametrize("path", ["/api/v1/bills/draft/", "/api/v1/bills/", "/api/v1/bills/submit/"])
+    @pytest.mark.parametrize("path", ["/api/v1/bills/draft/", "/api/v1/bills/"])
     def test_details_that_do_not_give_the_amount_are_refused(self, api_client, auth_headers, path):
         resp = _post(api_client, auth_headers, path,
                      {"contact": "Vendor", "amount": "100.00", "exchange": SIX, "invoice_date": "2026-11-01",

@@ -34,6 +34,7 @@ from bills.services import chart_view
 from bills.services.attachment_service import _get_s3_client
 from bills.services.audit_service import log_audit
 from bills.services.contact_service import xero_org_scope
+from bills.services.expected_files import MISSING, is_missing
 from bills.services.xero_token_service import resolve_xero_access_token_for_entity
 from core.entity_currency import require_entity_currency_code
 from core.exceptions import BillValidationError
@@ -137,6 +138,10 @@ def publish_bill_to_xero(bill_id: str, entity_id: str, user_id: str, access_toke
     # it - the files upload after the bill exists - so this is where the rule holds.
     if not any(not ba.attachment.is_deleted for ba in bill.bill_attachments.all()):
         raise BillValidationError("Add the invoice attachment to publish this payment request.")
+    # nor while files a save expected never arrived - a published bill keeps its status, so this
+    # is what holds it back (the user, 2026-12-11)
+    if is_missing(bill):
+        raise BillValidationError(MISSING)
     # The invoice names the company's currency (2026-11-24): never a bill without one, and never
     # into an organisation using another - checked before anything is sent.
     currency = require_entity_currency_code(entity_id)

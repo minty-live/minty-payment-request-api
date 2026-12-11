@@ -23,7 +23,9 @@ from bills.schemas import (
     BillUpdateIn,
     DuplicateBillsOut,
     ErrorOut,
+    ExpectedFilesIn,
     MessageOut,
+    MissingAttachmentsOut,
     PublishedBillOut,
     ReturnBillIn,
     SuggestedReferenceOut,
@@ -39,14 +41,22 @@ from bills.services.attachment_service import (
 )
 from bills.services.bill_reference_generator import generate_unique_bill_reference
 from bills.services.bill_service import (
+    NEEDS_FILE,
     create_bill,
     delete_bill,
+    has_invoice_file,
     save_bill_draft,
-    submit_bill,
     update_bill,
     update_bill_draft,
 )
 from bills.services.books import publish_refusal
+from bills.services.expected_files import (
+    MISSING,
+    expect_files,
+    missing_for_entity,
+    outstanding,
+    record_upload_failure,
+)
 from bills.services.payment_service import get_amount_due
 from bills.services.xero_publish_service import _delete_xero_file, publish_bill_to_xero
 from bills.services.xero_token_service import resolve_xero_access_token_for_entity
@@ -148,18 +158,6 @@ def create_bill_endpoint(request, payload: BillCreateIn):
 
 
 @bills_router.post(
-    "/submit/",
-    response={201: BillOut, 409: DuplicateBillsOut, 422: ErrorOut},
-    summary="Create and submit a bill (with validation)",
-)
-def submit_bill_endpoint(request, payload: BillCreateIn):
-    check_not_system_superuser(request, "submit bills")
-    check_create_bill(request.entity_role)
-    bill = submit_bill(payload, str(request.auth_user.id), request.entity_id)
-    return 201, _bill_to_out(bill)
-
-
-@bills_router.post(
     "/draft/",
     response={201: BillOut, 409: DuplicateBillsOut, 422: ErrorOut},
     summary="Save a new bill as draft (no validation)",
@@ -185,6 +183,22 @@ def extract_status_endpoint(request):
     check_not_system_superuser(request, "read invoices")
     check_create_bill(request.entity_role)
     return invoice_reader.reader_status(request.entity_id, str(request.auth_user.id))
+
+
+@bills_router.post(
+    "/attachments-missing/",
+    response=list[MissingAttachmentsOut],
+    summary="The company's payment requests whose attachments didn't all upload",
+)
+def missing_attachments_endpoint(request):
+    """For the pop-up every member sees (the user, 2026-12-11): each bill (not void) that expected
+    files that didn't arrive - an upload failed, or none came within two minutes. A POST because
+    it settles them too: a submitted or returned one not on Xero goes back to Draft
+    (``bills/services/expected_files.py``)."""
+    return [
+        {"id": bill.id, "reference": bill.reference}
+        for bill in missing_for_entity(request.entity_id)
+    ]
 
 
 @bills_router.post(
@@ -462,6 +476,10 @@ def return_bill(request, bill_id: str, payload: ReturnBillIn):
                     f"Current status: '{bill.status}'."
                 )
             }
+        if not has_invoice_file(bill):
+            return 422, {"detail": NEEDS_FILE}
+        if outstanding(bill):
+            return 422, {"detail": MISSING}
         bill.status = Bill.Status.SUBMITTED
 
     else:
@@ -582,10 +600,42 @@ def upload_attachment_endpoint(
 
     created = []
     for file in files:
-        bill_attachment = upload_attachment(bill, file, str(request.auth_user.id))
+        try:
+            bill_attachment = upload_attachment(bill, file, str(request.auth_user.id))
+        except Exception as exc:
+            # every failed upload is on record (the user, 2026-12-11): the log line names the
+            # bill, the file and the storage error; the bill's history says it didn't upload
+            record_upload_failure(bill, file.name or "unnamed", _root_error(exc), str(request.auth_user.id))
+            raise
         created.append(_bill_attachment_to_out(bill_attachment))
 
     return 201, created
+
+
+def _root_error(exc: BaseException) -> str:
+    """The first cause's words (B2's own error under our StorageError), else the error's."""
+    root = exc
+    while root.__cause__ is not None:
+        root = root.__cause__
+    return f"{type(root).__name__}: {root}"
+
+
+@attachments_router.post(
+    "/{bill_id}/attachments/expected",
+    response={204: None, 422: ErrorOut},
+    summary="Record the files a save is about to upload",
+)
+def expect_attachments_endpoint(request, bill_id: str, payload: ExpectedFilesIn):
+    """Before the uploads (the user, 2026-12-11): one history entry per file, so a file that
+    never arrives - the browser closed first - is known (``bills/services/expected_files.py``).
+    Files re-sent for ones still outstanding add nothing."""
+    check_not_system_superuser(request, "upload attachments")
+    bill = _get_bill_or_404(bill_id, request.entity_id)
+    if bill.status == "void":
+        check_bill_mutable(bill.status)
+    check_edit_bill(request.entity_role, bill.status)
+    expect_files(bill, payload.names, str(request.auth_user.id))
+    return 204, None
 
 
 @attachments_router.get(

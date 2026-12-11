@@ -28,7 +28,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from minty_db.models import Entity, User, UserEntity, XeroContactSync
 
 from bills.models import Bill, Payment
-from bills.tests.conftest import tiny_image
+from bills.tests.conftest import attach_invoice, tiny_image
 
 pytestmark = pytest.mark.django_db
 
@@ -137,6 +137,7 @@ def test_a_bill_with_lines_is_stored_with_its_lines_and_shown_with_its_people(ap
 
 def test_submit_return_and_payments_move_the_status_and_leave_a_trail(api_client, headers, clerk, company):
     bill_id = create_bill(api_client, headers)["id"]
+    attach_invoice(Bill.objects.get(id=bill_id))  # nothing is submitted without its file
 
     submitted = put(api_client, f"/api/v1/bills/{bill_id}", {"status": "submitted"}, headers)
     assert submitted.status_code == 200, submitted.content[:300]
@@ -171,6 +172,7 @@ def test_submit_return_and_payments_move_the_status_and_leave_a_trail(api_client
 
 def test_voiding_frees_the_reference(api_client, headers, clerk, company):
     bill_id = create_bill(api_client, headers)["id"]
+    attach_invoice(Bill.objects.get(id=bill_id))
     put(api_client, f"/api/v1/bills/{bill_id}", {"status": "submitted"}, headers)
 
     gone = api_client.delete(f"/api/v1/bills/{bill_id}", **headers)

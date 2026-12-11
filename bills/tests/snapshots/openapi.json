@@ -1858,6 +1858,27 @@
         "title": "ErrorOut",
         "type": "object"
       },
+      "ExpectedFilesIn": {
+        "description": "The files a save is about to upload, by name (bills/services/expected_files.py).",
+        "properties": {
+          "names": {
+            "items": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "ExpectedFilesIn",
+        "type": "object"
+      },
       "LineItemIn": {
         "properties": {
           "account_code": {
@@ -2041,6 +2062,25 @@
           "message"
         ],
         "title": "MessageOut",
+        "type": "object"
+      },
+      "MissingAttachmentsOut": {
+        "description": "A bill missing attachments, for the pop-up: its id and Payment No.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference"
+        ],
+        "title": "MissingAttachmentsOut",
         "type": "object"
       },
       "PaymentAttachmentOut": {
@@ -3747,6 +3787,38 @@
         ]
       }
     },
+    "/api/v1/bills/attachments-missing/": {
+      "post": {
+        "description": "For the pop-up every member sees (the user, 2026-12-11): each bill (not void) that expected\nfiles that didn't arrive - an upload failed, or none came within two minutes. A POST because\nit settles them too: a submitted or returned one not on Xero goes back to Draft\n(``bills/services/expected_files.py``).",
+        "operationId": "bills_api_missing_attachments_endpoint",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MissingAttachmentsOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "The company's payment requests whose attachments didn't all upload",
+        "tags": [
+          "Bills"
+        ]
+      }
+    },
     "/api/v1/bills/by-reference/{reference}": {
       "get": {
         "description": "The company's bill whose reference is ``reference`` (trimmed, case-insensitive).\n\nA reference is unique per company only among bills that are not void (an app check, no\nconstraint), so a void bill can share one: a live bill wins, then the newest.",
@@ -4006,63 +4078,6 @@
           }
         ],
         "summary": "Whether the invoice reader is switched on, and the company's AI reads left",
-        "tags": [
-          "Bills"
-        ]
-      }
-    },
-    "/api/v1/bills/submit/": {
-      "post": {
-        "operationId": "bills_api_submit_bill_endpoint",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BillCreateIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillOut"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DuplicateBillsOut"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Create and submit a bill (with validation)",
         "tags": [
           "Bills"
         ]
@@ -4372,6 +4387,57 @@
           }
         ],
         "summary": "Upload one or more attachments to a bill",
+        "tags": [
+          "Bill Attachments"
+        ]
+      }
+    },
+    "/api/v1/bills/{bill_id}/attachments/expected": {
+      "post": {
+        "description": "Before the uploads (the user, 2026-12-11): one history entry per file, so a file that\nnever arrives - the browser closed first - is known (``bills/services/expected_files.py``).\nFiles re-sent for ones still outstanding add nothing.",
+        "operationId": "bills_api_expect_attachments_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bill_id",
+            "required": true,
+            "schema": {
+              "title": "Bill Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedFilesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Record the files a save is about to upload",
         "tags": [
           "Bill Attachments"
         ]

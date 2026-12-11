@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 import uuid
 
 from botocore.exceptions import ClientError
@@ -79,6 +80,9 @@ ALLOWED_EXTENSIONS = {
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
+#: the web's minimumAttachment question, word for word
+LAST_FILE_STAYS = "I need at least one attachment on a payment, so this one has to stay."
+
 PHOTO_WONT_OPEN = "This photo can't be opened. Attach it again as a JPEG or PNG."
 PHOTO_WONT_SHOW = "This photo can't be shown here."
 
@@ -140,6 +144,9 @@ def _upload_file_to_s3(file: UploadedFile, s3_key_prefix: str) -> dict:
     returns the kwargs for ``Attachment.objects.create`` so the caller can create
     that row inside its own transaction, exactly as before this was extracted.
     """
+    # One line before any work and one after the store (the user, 2026-12-11): a worker killed
+    # mid-upload on 2026-12-10 left no trace of the file or of which step was slow.
+    logger.info("Upload started name=%s type=%s bytes=%s", file.name, file.content_type, file.size)
     resolved_content_type = _resolve_content_type(file)
     if resolved_content_type is None:
         raise BillValidationError(
@@ -151,6 +158,8 @@ def _upload_file_to_s3(file: UploadedFile, s3_key_prefix: str) -> dict:
 
     file.seek(0)
     raw = file.read()
+    bytes_in = len(raw)
+    started = time.monotonic()
     # B2 keeps photos compressed (the user, 2026-11-26): a JPEG, HEIC (known by its bytes, whatever
     # it was called), WebP, BMP or TIFF is stored as a JPEG of at most 2048 px named <stem>.jpg, a
     # PNG only when that is smaller; documents as uploaded. A photo that won't open is refused.
@@ -163,6 +172,7 @@ def _upload_file_to_s3(file: UploadedFile, s3_key_prefix: str) -> dict:
             "A %s attachment that won't open was refused (%s bytes): %s", resolved_content_type, len(raw), exc
         )
         raise BillValidationError(PHOTO_WONT_OPEN) from None
+    prepared = time.monotonic()
     ext = os.path.splitext(name)[1] if name else ""
     stored_name = f"{uuid.uuid4().hex}{ext}"
     s3_key = f"{s3_key_prefix}/{stored_name}"
@@ -171,8 +181,18 @@ def _upload_file_to_s3(file: UploadedFile, s3_key_prefix: str) -> dict:
         stored_size = put_file(
             _get_s3_client(), settings.S3_BUCKET, s3_key, raw, content_type=resolved_content_type
         )
-    except StorageError:
-        raise BillValidationError("I couldn't upload that file. Mind trying again?") from None
+    except StorageError as exc:
+        # chained, so the upload endpoint can log B2's own error with the bill and the file
+        raise BillValidationError("I couldn't upload that file. Mind trying again?") from exc
+    logger.info(
+        "Upload stored key=%s type=%s bytes_in=%s bytes_stored=%s prepare_ms=%d store_ms=%d",
+        s3_key,
+        resolved_content_type,
+        bytes_in,
+        stored_size,
+        (prepared - started) * 1000,
+        (time.monotonic() - prepared) * 1000,
+    )
 
     return {
         "original_name": name or "unnamed",
@@ -256,6 +276,12 @@ def delete_attachment(bill: Bill, bill_attachment_id: str, user_id: str) -> str:
         )
     except BillAttachment.DoesNotExist:
         raise BillValidationError("I couldn't find that attachment on this bill.")
+    # A request past draft keeps at least one file (the user, 2026-12-11) - the web's
+    # minimumAttachment question, now kept on the server too.
+    if bill.status != Bill.Status.DRAFT and not (
+        bill.bill_attachments.filter(attachment__is_deleted=False).exclude(id=bill_attachment.id).exists()
+    ):
+        raise BillValidationError(LAST_FILE_STAYS)
 
     attachment = bill_attachment.attachment
     # Capture before the row is deleted.
@@ -283,12 +309,13 @@ def serialize_attachment(attachment: Attachment) -> dict:
     """Return a dict matching AttachmentOut, including a presigned S3 download URL.
 
     Used by both bill and payment API serializers so the shape stays consistent.
-    Falls back to an empty string on any S3 error so callers do not need to handle
-    exceptions from URL generation.
+    A link that can't be made is logged and sent as ``""`` (the web draws "couldn't load" for
+    it), so one bad file never fails the whole bill.
     """
     try:
         download_url = generate_presigned_download_url(attachment)
     except Exception:
+        logger.exception("Download link failed attachment=%s key=%s", attachment.id, attachment.file_path)
         download_url = ""
     return {
         "id": str(attachment.id),
@@ -322,7 +349,7 @@ def generate_presigned_download_url(
         )
         return url
     except ClientError as e:
-        logger.error("Presigned URL generation failed: %s", e)
+        logger.error("Presigned URL generation failed attachment=%s: %s", attachment.id, e)
         raise BillValidationError("I couldn't prepare that download. Mind trying again?")
 
 
